@@ -64,7 +64,7 @@ import org.geotrailmaps.track.TrackRecorder
 import org.geotrailmaps.ui.theme.MapStyle
 import kotlin.math.atan2
 
-/** Where "Navigate" is taking you. */
+/** Where a point's "Find route" is taking you, off the trails. */
 data class NavTarget(val name: String, val position: LatLon)
 
 /** Angle (degrees, screen space, 0 = right, 90 = down) from [from] towards [to] as drawn now. */

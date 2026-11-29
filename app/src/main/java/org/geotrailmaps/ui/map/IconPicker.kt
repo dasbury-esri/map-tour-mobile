@@ -1,5 +1,8 @@
 package org.geotrailmaps.ui.map
 
+import android.graphics.Paint
+import android.icu.lang.UCharacter
+import android.icu.lang.UProperty
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,6 +46,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.geotrailmaps.data.PointIcons
 
 private val SLOT = 48.dp
@@ -108,7 +114,24 @@ private fun Slot(selected: Boolean, description: String, onClick: () -> Unit, co
     }
 }
 
-/** Any emoji from the keyboard (or pasted), or one of the suggestions. Picking closes it. */
+private fun isEmoji(cp: Int) = UCharacter.hasBinaryProperty(cp, UProperty.EMOJI)
+private fun isEmojiPresentation(cp: Int) = UCharacter.hasBinaryProperty(cp, UProperty.EMOJI_PRESENTATION)
+
+/** Every single-character emoji this phone can draw, with its Unicode name. Slow-ish: built once, off the main thread. */
+private val deviceEmoji: List<Pair<String, String>> by lazy {
+    val paint = Paint()
+    (0x203C..0x1FAFF).mapNotNull { cp ->
+        // Components (skin tones, flag letters, keycap parts) aren't emoji by themselves.
+        if (!isEmoji(cp) || UCharacter.hasBinaryProperty(cp, UProperty.EMOJI_COMPONENT)) return@mapNotNull null
+        val s = String(Character.toChars(cp))
+        // Drawn as text by default (e.g. ⛰): asked to draw as an emoji, as the keyboard does.
+        val icon = if (isEmojiPresentation(cp)) s else s + "\uFE0F"
+        val name = UCharacter.getName(cp) ?: return@mapNotNull null
+        if (paint.hasGlyph(icon)) icon to name else null
+    }
+}
+
+/** Search by name or keyword, an emoji from the keyboard (or pasted), or one of the suggestions. Picking closes it. */
 @Composable
 fun IconPickerDialog(onPick: (String) -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
@@ -118,13 +141,17 @@ fun IconPickerDialog(onPick: (String) -> Unit, onDismiss: () -> Unit) {
             // Held while the keyboard is still composing (e.g. romaji on its way to kana), so only
             // finished input is picked.
             var draft by remember { mutableStateOf(TextFieldValue("")) }
+            // Null until it's ready; meanwhile searches find the suggestions by their keywords.
+            val named by produceState<List<Pair<String, String>>?>(null) { value = withContext(Dispatchers.Default) { deviceEmoji } }
+            val results = remember(draft.text, named) { PointIcons.search(draft.text, named.orEmpty()) }
             Column {
                 OutlinedTextField(
-                    draft, { v -> draft = v; if (v.composition == null) PointIcons.first(v.text)?.let(onPick) },
-                    label = { Text("Type or paste any emoji") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    draft, { v -> draft = v; if (v.composition == null) PointIcons.typed(v.text, ::isEmoji, ::isEmojiPresentation)?.let(onPick) },
+                    label = { Text("Search, or type any emoji") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 )
+                if (results.isEmpty() && named != null) Text("No matching icons", Modifier.padding(top = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 LazyVerticalGrid(GridCells.Adaptive(SLOT), Modifier.fillMaxWidth().heightIn(max = 260.dp).padding(top = 12.dp)) {
-                    items(PointIcons.suggestions) { e ->
+                    items(results) { e ->
                         Box(
                             Modifier.size(SLOT).clickable(onClickLabel = "Use $e", role = Role.Button) { onPick(e) },
                             contentAlignment = Alignment.Center,

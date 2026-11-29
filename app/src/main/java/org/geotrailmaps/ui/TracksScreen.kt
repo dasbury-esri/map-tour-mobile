@@ -73,7 +73,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.alpha
 import org.geotrailmaps.ui.map.countText
-import org.geotrailmaps.ui.map.deletedMessage
+import org.geotrailmaps.ui.map.deleteQuestion
 import java.text.DateFormat
 import java.util.Date
 
@@ -194,11 +194,11 @@ fun TracksScreen(
                         recording = if (f.id == recording.trackId) recording.status == TrackRecorder.Status.RECORDING else null,
                         onOpen = { editingId = f.id },
                         onVisible = { setVisible(f, it) },
+                        onContinue = if (canContinue(f, recording.trackId)) ({ requestContinue(f) }) else null,
                         onRename = { renaming = f },
                         onExport = { exportingTrack = f.id },
                         onDelete = {
-                            val stops = if (f.id == recording.trackId) " Its recording stops." else ""
-                            deleting = "Delete \"${f.name}\"?$stops This can't be undone." to {
+                            deleting = deleteQuestion(f, f.id == recording.trackId) to {
                                 library.updateGlobal { it.removeFeature(f.id) }
                             }
                         },
@@ -218,7 +218,7 @@ fun TracksScreen(
             layerName = layer?.name,
             // Navigating needs a map to navigate on.
             onNavigate = null,
-            onContinueTrack = if (canContinue(f, recording)) ({ requestContinue(f) }) else null,
+            onContinueTrack = if (canContinue(f, recording.trackId)) ({ requestContinue(f) }) else null,
             trailByLayer = Trails.byLayer(f, layer),
             onTrail = if (f.type == FeatureType.LINE) ({ on -> library.updateGlobal { d -> d.withFeature(f.id) { it.copy(trail = on) } } }) else null,
             settings = settings,
@@ -231,16 +231,7 @@ fun TracksScreen(
                 }
             },
             onDelete = {
-                // With the points so far, for the track being recorded.
-                val removed = f
-                val text = deletedMessage(f, recording)
                 library.updateGlobal { it.removeFeature(f.id) }
-                scope.launch {
-                    snackbar.currentSnackbarData?.dismiss()
-                    if (snackbar.showSnackbar(text, "Undo") == SnackbarResult.ActionPerformed) {
-                        library.updateGlobal { it.upsert(removed) }
-                    }
-                }
             },
             onDismiss = { editingId = null },
             track = trackSheetFor(
@@ -313,7 +304,7 @@ fun TracksScreen(
     }
 
     deleting?.let { (question, apply) ->
-        ConfirmDeleteDialog(text = question, onDelete = { apply(); deleting = null }, onDismiss = { deleting = null })
+        ConfirmDeleteDialog(title = question, onDelete = { apply(); deleting = null }, onDismiss = { deleting = null })
     }
 }
 
@@ -339,6 +330,8 @@ private fun TrackRow(
     recording: Boolean?,
     onOpen: () -> Unit,
     onVisible: (Boolean) -> Unit,
+    /** Records more onto it; null where it can't be continued. */
+    onContinue: (() -> Unit)?,
     onRename: () -> Unit,
     onExport: () -> Unit,
     onDelete: () -> Unit,
@@ -396,6 +389,7 @@ private fun TrackRow(
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Options for ${f.name}") }
                 DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                    if (onContinue != null) DropdownMenuItem(text = { Text("Continue recording") }, onClick = { menu = false; onContinue() })
                     DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; onRename() })
                     DropdownMenuItem(text = { Text("Download…") }, enabled = f.points.isNotEmpty(), onClick = { menu = false; onExport() })
                     DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete() })

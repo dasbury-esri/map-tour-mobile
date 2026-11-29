@@ -28,6 +28,36 @@ class PointIconsTest {
     }
 
     @Test
+    fun searchByNameOrKeyword() {
+        val named = listOf("🐍" to "SNAKE", "💧" to "DROPLET", "🐉" to "DRAGON", "🦖" to "T-REX")
+        assertEquals(PointIcons.suggestions, PointIcons.search(" ", named))
+        // A keyword finds a suggestion, the start of a name finds any emoji, in any case.
+        assertEquals(listOf("💧"), PointIcons.search("Drinking", named))
+        assertEquals(listOf("💧", "🐉"), PointIcons.search("dr", named))
+        assertEquals(listOf("🦖"), PointIcons.search("rex", named))
+        // Every word has to match; the suggestions come first and nothing is listed twice.
+        assertEquals(listOf("🐍"), PointIcons.search("snake reptile", named))
+        assertEquals(emptyList<String>(), PointIcons.search("snake dragon", named))
+    }
+
+    @Test
+    fun typedEmojiIsPickedButLettersSearch() {
+        // The JDK has the same Unicode emoji properties the phone gets from ICU.
+        fun typed(text: String) = PointIcons.typed(text, Character::isEmoji, Character::isEmojiPresentation)
+        assertEquals("🐍", typed("🐍"))
+        assertEquals("⛺", typed("⛺"))
+        assertEquals("🐿️", typed("🐿️")) // drawn as text without its U+FE0F
+        assertEquals("👍🏽", typed("👍🏽"))
+        assertEquals("🇨🇦", typed("🇨🇦"))
+        assertEquals("1️⃣", typed("1️⃣"))
+        // Added after a search, or pasted with others.
+        assertEquals("🌲", typed("tree🌲"))
+        assertEquals("🐍", typed("🐍🐻"))
+        // Letters, digits and other symbols search.
+        for (text in listOf("s", "1", "!", "", "45°", "©", "™", "★", "☀")) assertNull(text, typed(text))
+    }
+
+    @Test
     fun iconSurvivesKml() {
         val f = Feature(type = FeatureType.POINT, name = "Snake 1", points = listOf(LatLon(49.0, -120.0)), color = 0, icon = "🐍")
         val plain = f.copy(name = "Cabin", icon = null, points = listOf(LatLon(49.1, -120.0)))

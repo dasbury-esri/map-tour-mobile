@@ -111,10 +111,11 @@ private fun AppRoot(app: App, incoming: MutableStateFlow<Uri?>) {
     fun permissionGranted() = locationPermissions.any { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
     var hasLocationPermission by remember { mutableStateOf(permissionGranted()) }
     // After repeated denials Android stops showing the dialog; then we send the user to app settings.
+    // Precise location counts too: recording asks for it when only approximate was allowed.
     var dialogBlocked by remember { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         hasLocationPermission = it.values.any { granted -> granted }
-        dialogBlocked = !hasLocationPermission &&
+        dialogBlocked = it[Manifest.permission.ACCESS_FINE_LOCATION] != true &&
             activity?.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION) == false
     }
     val requestLocationPermission = {

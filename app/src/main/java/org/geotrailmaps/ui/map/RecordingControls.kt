@@ -94,9 +94,15 @@ class RecordingControls(
 
     fun stop(name: String? = null) = whileSaving { TrackRecorder.stop(app, name)?.message?.let { show(it) } }
 
-    /** Runs [next] unless the stop failed: the track is then back, paused. */
-    fun stopThen(next: () -> Unit) = whileSaving {
-        if (TrackRecorder.stop(app) !is TrackRecorder.Stopped.SaveFailed) next()
+    /**
+     * Stops the current track to record another with [next], unless the stop failed (the track is
+     * then back, paused). Without precise location it asks first, so the track isn't stopped for nothing.
+     */
+    fun stopThen(next: () -> Unit) {
+        if (!hasPreciseLocation()) return askForPreciseLocation()
+        whileSaving {
+            if (TrackRecorder.stop(app) !is TrackRecorder.Stopped.SaveFailed) next()
+        }
     }
 
     private fun whileSaving(block: suspend () -> Unit) {

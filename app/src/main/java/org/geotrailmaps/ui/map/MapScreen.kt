@@ -295,6 +295,8 @@ private fun MapContent(
     var keyboardShownWhileSearching by remember { mutableStateOf(false) }
 
     val recording by TrackRecorder.state.collectAsState()
+    /** The global layers, where the track being recorded is saved. */
+    val global by session.library.global.collectAsState()
     /** Track or Continue pressed while another track is recording or paused: confirmed, as that one stops. */
     var switchingTo by remember { mutableStateOf<TrackSwitch?>(null) }
     // The points so far, to tell whether a paused track is on this map.
@@ -1174,7 +1176,7 @@ private fun MapContent(
             format = format,
             layerName = layer?.name,
             // Tracks (recorded, or imported with times) can be extended by recording more.
-            onContinueTrack = if (canContinue(f, recording)) ({ requestRecording(f) }) else null,
+            onContinueTrack = if (canContinue(f, recording.trackId)) ({ requestRecording(f) }) else null,
             trailByLayer = Trails.byLayer(f, layer),
             onTrail = if (f.type == FeatureType.LINE) ({ on -> session.setFeatureTrail(f.id, on) }) else null,
             settings = settings,
@@ -1197,9 +1199,7 @@ private fun MapContent(
             onSave = session::upsert,
             onDelete = {
                 if (f.id == selectedId) selectedId = null
-                val text = deletedMessage(f, recording)
                 session.delete(f.id)
-                scope.launch { if (replaceMessage(text, "Undo")) session.upsert(f) }
             },
             onDismiss = { editingId = null }, // stays highlighted until the next tap on the map
             track = trackSheetFor(
@@ -1256,6 +1256,10 @@ private fun MapContent(
                     openEditor(f.id)
                 },
                 onDownload = { f -> exportingFeature = f.id },
+                onContinue = { f ->
+                    showList = false
+                    requestRecording(f)
+                },
                 onDelete = { f ->
                     if (f.id == editingId) editingId = null
                     if (f.id == selectedId) selectedId = null
@@ -1274,7 +1278,6 @@ private fun MapContent(
                 },
                 onLayerTrails = { layer, on, folders -> session.setLayerTrails(layer.id, on, folders) },
                 onLayerGlobal = { layer, on ->
-                    val global = session.library.global.value
                     val recordingInto = global.features.find { it.id == recording.trackId }?.layerId == layer.id
                     when {
                         // It would vanish from this map's list, so it couldn't be changed back here.
@@ -1309,12 +1312,12 @@ private fun MapContent(
     recordingControls.Dialogs(
         recording = recording,
         units = units,
-        trackName = session.library.global.value.features.find { it.id == recording.trackId }?.name.orEmpty(),
+        trackName = global.features.find { it.id == recording.trackId }?.name.orEmpty(),
     )
 
     switchingTo?.let { to ->
         SwitchTrackDialog(
-            current = session.library.global.value.features.find { it.id == recording.trackId }?.name ?: "The current track",
+            current = global.features.find { it.id == recording.trackId }?.name ?: "The current track",
             continuing = to.continuing?.name,
             onConfirm = { switchingTo = null; switchTrack(to) },
             onDismiss = { switchingTo = null },

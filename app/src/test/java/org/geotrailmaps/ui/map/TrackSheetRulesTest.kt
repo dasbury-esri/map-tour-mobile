@@ -6,7 +6,6 @@ import org.geotrailmaps.data.FeatureType
 import org.geotrailmaps.data.LayerKind
 import org.geotrailmaps.data.TrackData
 import org.geotrailmaps.geo.LatLon
-import org.geotrailmaps.track.TrackRecorder
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,10 +34,10 @@ class TrackSheetRulesTest {
     @Test
     fun theTrackBeingRecordedCantBeContinued() {
         val t = f(FeatureType.LINE, tracks, timed = true)
-        assertTrue(canContinue(t, TrackRecorder.State()))
-        assertFalse(canContinue(t, TrackRecorder.State(status = TrackRecorder.Status.PAUSED, trackId = t.id)))
+        assertTrue(canContinue(t, null))
+        assertFalse(canContinue(t, t.id))
         // Another track is active: offered, and confirmed before that one stops.
-        assertTrue(canContinue(t, TrackRecorder.State(status = TrackRecorder.Status.RECORDING, trackId = "other")))
-        assertFalse(canContinue(f(FeatureType.POINT, tracks), TrackRecorder.State()))
+        assertTrue(canContinue(t, "other"))
+        assertFalse(canContinue(f(FeatureType.POINT, tracks), null))
     }
 }

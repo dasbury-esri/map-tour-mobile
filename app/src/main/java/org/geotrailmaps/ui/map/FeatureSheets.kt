@@ -58,7 +58,7 @@ import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Public
 import org.geotrailmaps.data.LayerKind
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Navigation
+import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.Edit
@@ -201,8 +201,8 @@ class TrackSheet(
 )
 
 /** Whether more can be recorded onto [f]: a track in a layer, and not the one being recorded. */
-fun canContinue(f: Feature, recording: TrackRecorder.State) =
-    f.isTrack && f.layerId != FeatureLayer.DEFAULT_ID && f.id != recording.trackId
+fun canContinue(f: Feature, recordingId: String?) =
+    f.isTrack && f.layerId != FeatureLayer.DEFAULT_ID && f.id != recordingId
 
 /**
  * The track part of [f]'s sheet, or null if it isn't a track. Built here for the map and the
@@ -314,8 +314,9 @@ private fun TrackMapsList(maps: List<TrackMap>, onOpen: (TrackMap) -> Unit) {
     }
 }
 
-fun deletedMessage(f: Feature, recording: TrackRecorder.State) =
-    if (f.id == recording.trackId) "\"${f.name}\" deleted and its recording stopped" else "\"${f.name}\" deleted"
+/** Asked before deleting [f]; deleting the track being recorded ([recording]) stops it. */
+fun deleteQuestion(f: Feature, recording: Boolean) =
+    if (recording) "Delete \"${f.name}\" and stop recording it?" else "Delete \"${f.name}\"?"
 
 /** Edit a feature's name, notes and colour. Changes are saved when the sheet closes. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -348,6 +349,7 @@ fun FeatureEditSheet(
     var name by remember(feature.id) { mutableStateOf(if (defaultName != null) "" else feature.name) }
     var time by remember(feature.id) { mutableLongStateOf(feature.time ?: feature.createdAt) }
     var notes by remember(feature.id) { mutableStateOf(feature.notes) }
+    var confirmingDelete by remember { mutableStateOf(false) }
     var color by remember(feature.id) { mutableIntStateOf(feature.color) }
     var icon by remember(feature.id) { mutableStateOf(feature.icon) }
     var opacity by remember(feature.id) { mutableFloatStateOf(feature.lineOpacity) }
@@ -514,7 +516,7 @@ fun FeatureEditSheet(
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(
-                    onClick = { onDelete(); onDismiss() },
+                    onClick = { confirmingDelete = true },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 ) {
                     Icon(Icons.Filled.Delete, null)
@@ -524,15 +526,22 @@ fun FeatureEditSheet(
                 Spacer(Modifier.weight(1f))
                 if (feature.type == FeatureType.POINT && onNavigate != null) {
                     OutlinedButton(onClick = { close(); onNavigate() }) {
-                        Icon(Icons.Filled.Navigation, null, Modifier.size(18.dp))
+                        Icon(Icons.Filled.Route, null, Modifier.size(18.dp))
                         Spacer(Modifier.size(6.dp))
-                        Text("Navigate")
+                        Text("Find route")
                     }
                     Spacer(Modifier.size(8.dp))
                 }
                 TextButton(onClick = ::close) { Text("Done") }
             }
         }
+    }
+    if (confirmingDelete) {
+        ConfirmDeleteDialog(
+            title = deleteQuestion(feature, recording = track?.recording != null),
+            onDelete = { confirmingDelete = false; onDelete(); onDismiss() },
+            onDismiss = { confirmingDelete = false },
+        )
     }
 }
 
@@ -545,6 +554,8 @@ class FeatureListActions(
     /** Save one feature as a file. */
     val onDownload: (Feature) -> Unit,
     val onDelete: (Feature) -> Unit,
+    /** Records more onto a track. */
+    val onContinue: (Feature) -> Unit,
     val onShowLayer: (FeatureLayer) -> Unit,
     val onRenameLayer: (FeatureLayer, String) -> Unit,
     val onDeleteLayer: (FeatureLayer) -> Unit,
@@ -647,6 +658,11 @@ fun FeatureListSheet(
                         var menu by remember { mutableStateOf(false) }
                         SmallIconButton(Icons.Filled.MoreVert, "More for ${f.name}") { menu = true }
                         DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                            if (canContinue(f, recordingId)) DropdownMenuItem(
+                                text = { Text("Continue recording") },
+                                leadingIcon = { Icon(Icons.Filled.FiberManualRecord, null, tint = MapStyle.recordingTrack) },
+                                onClick = { menu = false; actions.onContinue(f) },
+                            )
                             DropdownMenuItem(
                                 text = { Text("Download…") },
                                 leadingIcon = { Icon(Icons.Filled.Download, null) },
@@ -656,7 +672,7 @@ fun FeatureListSheet(
                             DropdownMenuItem(
                                 text = { Text("Delete") },
                                 leadingIcon = { Icon(Icons.Filled.Delete, null) },
-                                onClick = { menu = false; deleting = (if (f.id == recordingId) "Delete \"${f.name}\" and stop recording it?" else "Delete \"${f.name}\"?") to { actions.onDelete(f) } },
+                                onClick = { menu = false; deleting = deleteQuestion(f, f.id == recordingId) to { actions.onDelete(f) } },
                             )
                         }
                     }
