@@ -260,10 +260,7 @@ class MapSession(val entry: MapEntry, val library: MapLibrary) : Closeable {
         else changeLocal { d -> d.withLayer(id) { it.copy(visible = visible) } }
     }
 
-    fun setFeatureVisible(id: String, visible: Boolean) {
-        if (features.find { it.id == id }?.visible == visible) return
-        change(isGlobalFeature(id)) { d -> d.withFeature(id) { it.copy(visible = visible) } }
-    }
+    fun setFeatureVisible(id: String, visible: Boolean) = updateFeature(id, { it.visible == visible }) { it.copy(visible = visible) }
 
     /** Uses the layer's lines (only those in [folders], if given) for trail distance, or stops. */
     fun setLayerTrails(id: String, trails: Boolean, folders: Set<String>?) {
@@ -271,9 +268,11 @@ class MapSession(val entry: MapEntry, val library: MapLibrary) : Closeable {
     }
 
     /** Uses line [id] for trail distance by itself, or stops. */
-    fun setFeatureTrail(id: String, trail: Boolean) {
-        if (features.find { it.id == id }?.trail == trail) return
-        change(isGlobalFeature(id)) { d -> d.withFeature(id) { it.copy(trail = trail) } }
+    fun setFeatureTrail(id: String, trail: Boolean) = updateFeature(id, { it.trail == trail }) { it.copy(trail = trail) }
+
+    private fun updateFeature(id: String, unchanged: (Feature) -> Boolean, update: (Feature) -> Feature) {
+        if (features.find { it.id == id }?.let(unchanged) == true) return
+        change(isGlobalFeature(id)) { d -> d.withFeature(id, update) }
     }
 
     /**

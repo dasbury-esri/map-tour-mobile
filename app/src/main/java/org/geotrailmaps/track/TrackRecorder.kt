@@ -133,7 +133,7 @@ object TrackRecorder {
     private val saving = MutableStateFlow(false)
 
     /** Waits until the last track's save has been written (or failed: then it's back, paused). */
-    suspend fun awaitSaved() {
+    private suspend fun awaitSaved() {
         saving.first { !it }
     }
 
@@ -252,7 +252,9 @@ object TrackRecorder {
         }
     }
 
-    fun pause(context: Context) {
+    suspend fun pause(context: Context) {
+        if (_state.value.status != Status.RECORDING) return
+        awaitPendingFixes()
         val s = _state.value
         if (s.status != Status.RECORDING) return
         val now = System.currentTimeMillis()
@@ -279,7 +281,7 @@ object TrackRecorder {
      * Ends the recording and returns what was recorded. The recovery log is kept until
      * [clearLog] is called, i.e. once the track has been saved (or immediately on discard).
      */
-    fun finish(context: Context): State {
+    private fun finish(context: Context): State {
         val s = _state.value
         val now = System.currentTimeMillis()
         val result = s.copy(status = Status.PAUSED, pastMillis = s.elapsedMillis(now))
@@ -297,7 +299,7 @@ object TrackRecorder {
      * (a continued one stays as it was). If the track has gone from the global layers (a layer
      * that never became global), it's saved as a new track in Recorded tracks. Main thread only.
      */
-    fun stop(context: Context, name: String? = null): Feature? {
+    private fun stopNow(context: Context, name: String?): Feature? {
         // Already stopped (e.g. a second tap): don't touch the log of the save in progress.
         if (_state.value.status == Status.IDLE) return null
         val track = finish(context)
@@ -321,20 +323,26 @@ object TrackRecorder {
         return saved
     }
 
-    /**
-     * Stops the current track (it's kept) once batched fixes are in, and waits for it to be
-     * written. True when nothing is recording any more; false if the save failed, which brings
-     * the track back paused (and says so), so nothing should replace it.
-     */
-    suspend fun stopAndWait(context: Context): Boolean {
+    sealed class Stopped(val message: String?) {
+        data object TooShort : Stopped("Nothing was recorded, so the track was removed.")
+        class Saved(val track: Feature) : Stopped("Stopped \"${track.name}\".")
+        data object SaveFailed : Stopped(null) // clearLogAfter has told the user
+    }
+
+    /** Null if nothing was recording; still waits for a save another stop started. */
+    suspend fun stop(context: Context, name: String? = null): Stopped? {
         awaitPendingFixes()
-        stop(context)
+        val saved = if (_state.value.status == Status.IDLE) null else stopNow(context, name) ?: return Stopped.TooShort
         awaitSaved()
-        return _state.value.status == Status.IDLE
+        return when {
+            _state.value.status != Status.IDLE -> Stopped.SaveFailed
+            saved == null -> null
+            else -> Stopped.Saved(saved)
+        }
     }
 
     /** Ends the recording without saving it, and deletes its recovery log. */
-    fun discard(context: Context) {
+    private fun discard(context: Context) {
         finish(context)
         clearLog()
     }
@@ -378,7 +386,7 @@ object TrackRecorder {
      * clears the flag within 5 s even if the flush never reports, so this normally can't time
      * out; the limit is only a safety net.
      */
-    suspend fun awaitPendingFixes() {
+    private suspend fun awaitPendingFixes() {
         withTimeoutOrNull(6_000) { flushPending.first { !it } }
     }
 

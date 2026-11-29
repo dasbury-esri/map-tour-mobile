@@ -158,9 +158,9 @@ data class MapFeatures(
 
     fun removeFeature(id: String) = copy(features = features.filter { it.id != id })
 
-    /** With the default layer first, once. It isn't saved, so it's added on load; this also replaces a stray row with its id. */
+    /** With the default layer first, once. It isn't saved, so it's added on load. */
     fun withDefaultLayer() =
-        copy(layers = listOf(FeatureLayer.default()) + layers.filter { it.kind != LayerKind.DEFAULT && it.id != FeatureLayer.DEFAULT_ID })
+        copy(layers = listOf(FeatureLayer.default()) + layers.filter { it.kind != LayerKind.DEFAULT })
 
     /** Removes a layer and its features. */
     fun removeLayer(id: String) = copy(layers = layers.filter { it.id != id }, features = features.filter { it.layerId != id })

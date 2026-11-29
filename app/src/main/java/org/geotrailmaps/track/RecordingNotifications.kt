@@ -81,19 +81,12 @@ class RecordingActionReceiver : BroadcastReceiver() {
         val pending = goAsync()
         scope.launch {
             try {
-                // Let fixes batched while the screen was off arrive first.
-                if (TrackRecorder.state.value.status == TrackRecorder.Status.RECORDING) TrackRecorder.awaitPendingFixes()
                 when (intent.action) {
                     PAUSE -> TrackRecorder.pause(app)
-                    STOP -> if (TrackRecorder.state.value.status != TrackRecorder.Status.IDLE) {
-                        val saved = TrackRecorder.stop(app)
-                        // The app may be closed: keep the process alive until it's written. A failed
-                        // save comes back paused, and the recorder says so.
-                        TrackRecorder.awaitSaved()
-                        if (saved == null) Toast.makeText(app, "Nothing was recorded, so the track was removed.", Toast.LENGTH_LONG).show()
-                        else if (TrackRecorder.state.value.status == TrackRecorder.Status.IDLE) {
-                            Toast.makeText(app, "Stopped \"${saved.name}\". It's in Tracks.", Toast.LENGTH_LONG).show()
-                        }
+                    STOP -> {
+                        val stopped = TrackRecorder.stop(app)
+                        val text = if (stopped is TrackRecorder.Stopped.Saved) "${stopped.message} It's in Tracks." else stopped?.message
+                        if (text != null) Toast.makeText(app, text, Toast.LENGTH_LONG).show()
                     }
                 }
             } finally {

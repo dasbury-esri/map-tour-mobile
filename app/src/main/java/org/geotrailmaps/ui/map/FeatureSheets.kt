@@ -93,6 +93,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -128,6 +129,7 @@ import org.geotrailmaps.data.FeatureType
 import org.geotrailmaps.data.FeatureLayer
 import org.geotrailmaps.data.Formats
 import org.geotrailmaps.data.PointNames
+import org.geotrailmaps.data.Settings
 import org.geotrailmaps.data.Trails
 import org.geotrailmaps.data.Units
 import org.geotrailmaps.geo.Geodesy
@@ -312,6 +314,9 @@ private fun TrackMapsList(maps: List<TrackMap>, onOpen: (TrackMap) -> Unit) {
     }
 }
 
+fun deletedMessage(f: Feature, recording: TrackRecorder.State) =
+    if (f.id == recording.trackId) "\"${f.name}\" deleted and its recording stopped" else "\"${f.name}\" deleted"
+
 /** Edit a feature's name, notes and colour. Changes are saved when the sheet closes. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -329,18 +334,15 @@ fun FeatureEditSheet(
     trailByLayer: Boolean,
     /** For lines: use it for trail distance by itself, or stop; null hides the switch. */
     onTrail: ((Boolean) -> Unit)?,
-    /** For points: icons used lately, most recent first; [onIconUsed] when one is saved. */
-    recentIcons: List<String>,
-    onIconUsed: (String) -> Unit,
-    /** For points: how often each name has been given (for suggestions); [onNameUsed] when one is saved. */
-    nameCounts: Map<String, Int>,
-    onNameUsed: (String) -> Unit,
+    settings: Settings,
     onSave: (Feature) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
     /** For tracks: their stats, controls and actions; null for anything else. */
     track: TrackSheet? = null,
 ) {
+    val recentIcons by settings.recentIcons.collectAsState()
+    val nameCounts by settings.nameCounts.collectAsState()
     // A default name ("Point 3") is shown as the field's placeholder, so typing starts fresh.
     val defaultName = feature.name.takeIf(PointNames::isDefault)
     var name by remember(feature.id) { mutableStateOf(if (defaultName != null) "" else feature.name) }
@@ -358,9 +360,9 @@ fun FeatureEditSheet(
             // Left unset while untouched, so it follows the default.
             opacity = if (opacity == feature.lineOpacity) feature.opacity else opacity)
         if (edited != feature) onSave(edited)
-        if (feature.type == FeatureType.POINT && newName != feature.name) onNameUsed(newName)
+        if (feature.type == FeatureType.POINT && newName != feature.name) settings.nameUsed(newName)
         // Counted only when saved, so the recent row doesn't reorder under your finger.
-        icon?.takeIf { it != feature.icon }?.let(onIconUsed)
+        icon?.takeIf { it != feature.icon }?.let(settings::iconUsed)
         onDismiss()
     }
 

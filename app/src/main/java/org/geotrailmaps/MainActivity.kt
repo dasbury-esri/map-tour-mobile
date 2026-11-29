@@ -253,6 +253,7 @@ private fun AppRoot(app: App, incoming: MutableStateFlow<Uri?>) {
             settings = app.settings,
             maps = maps,
             location = location,
+            onRequestLocationPermission = requestLocationPermission,
             onShowTrackOn = { map, track -> showTracks = false; focus = map to track; openMapId = map },
             onBack = { showTracks = false },
         )

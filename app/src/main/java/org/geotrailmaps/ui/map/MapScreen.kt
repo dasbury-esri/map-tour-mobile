@@ -1,7 +1,5 @@
 package org.geotrailmaps.ui.map
 
-import android.Manifest
-import android.content.pm.PackageManager
 import android.os.SystemClock
 import android.text.format.DateUtils
 import androidx.compose.animation.core.animate
@@ -18,7 +16,9 @@ import kotlin.math.atan2
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import android.content.Context
 import android.location.Location
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -167,11 +167,11 @@ import org.geotrailmaps.data.Formats
 import org.geotrailmaps.data.MapEntry
 import org.geotrailmaps.data.MapLibrary
 import org.geotrailmaps.data.Settings
+import org.geotrailmaps.data.MapFeatures
 import org.geotrailmaps.data.Units
 import org.geotrailmaps.ui.RouteNoticeDialog
 import org.geotrailmaps.ui.ExportDialog
-import org.geotrailmaps.ui.exportFeatures
-import org.geotrailmaps.ui.shareExport
+import org.geotrailmaps.ui.exportAndShare
 import org.geotrailmaps.data.overlaps
 import org.geotrailmaps.geo.GeoReference
 import org.geotrailmaps.geo.Geodesy
@@ -251,49 +251,35 @@ private fun MapContent(
     onFocused: () -> Unit,
 ) {
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
+    // A local, so DrawScope.density inside the map can't shadow it.
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-
+    val keyboard = LocalSoftwareKeyboardController.current
+    val haptics = LocalHapticFeedback.current
+    val imeVisible = WindowInsets.isImeVisible
     val entry = session.entry
     val viewport = session.viewport
     val geo = entry.geo
     val proj = remember(geo, viewport) { geo?.let { MapProjection(it, viewport) } }
 
     val location by tracker.location.collectAsState()
+    // Read only in effects and drawing, so the screen doesn't recompose with every turn.
     val heading by tracker.heading.collectAsState()
-    DisposableEffect(tracker) {
-        tracker.compassWanted = true
-        onDispose { tracker.compassWanted = false }
-    }
     val locationOn by tracker.enabled.collectAsState()
     val openLocationSettings = { context.startActivity(Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
     val format by settings.coordinateFormat.collectAsState()
-    val recentIcons by settings.recentIcons.collectAsState()
-    val nameCounts by settings.nameCounts.collectAsState()
     val units by settings.units.collectAsState()
     // Each map keeps its own background; one opened before it had a choice gets the default from Settings.
     val defaultBasemap by settings.defaultBasemap.collectAsState()
-    LaunchedEffect(session) { if (session.basemapChoice == null) session.setBasemap(defaultBasemap) }
     val basemaps by settings.basemaps.collectAsState()
     // A map whose custom source was since removed shows no background.
     val basemapSource = if (session.basemapChoice == null) defaultBasemap else basemaps.firstOrNull { it.id == session.basemapChoice }
-    // The tile credit shows on the map for a few seconds whenever the background map appears,
-    // then fades; it stays in the layer list.
+    /** The tile credit shows on the map for a few seconds whenever the background map appears. */
     var showCredit by remember { mutableStateOf(false) }
     val myLatLon = location?.let { LatLon(it.latitude, it.longitude) }
     val onMap = geo != null && myLatLon != null && geo.contains(myLatLon)
-
-    // GPS freshness, re-checked every few seconds: the dot greys out when fixes stop coming.
-    var clockNanos by remember { mutableLongStateOf(SystemClock.elapsedRealtimeNanos()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(5_000)
-            clockNanos = SystemClock.elapsedRealtimeNanos()
-        }
-    }
-    val fixAgeSeconds = location?.let { ((clockNanos - it.elapsedRealtimeNanos) / 1e9).coerceAtLeast(0.0) }
+    val fixAgeSeconds = rememberFixAge(location)
     val stale = fixAgeSeconds != null && fixAgeSeconds > STALE_FIX_SECONDS
 
     var following by remember { mutableStateOf(false) }
@@ -304,24 +290,13 @@ private fun MapContent(
     var searching by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var searchPoint by remember { mutableStateOf<LatLon?>(null) }
+    /** After search closes, the panel keeps riding the keyboard until it has slid away. */
+    var holdForKeyboard by remember { mutableStateOf(false) }
+    var keyboardShownWhileSearching by remember { mutableStateOf(false) }
+
     val recording by TrackRecorder.state.collectAsState()
-    var showStopTrack by remember { mutableStateOf(false) }
     /** Track or Continue pressed while another track is recording or paused: confirmed, as that one stops. */
     var switchingTo by remember { mutableStateOf<TrackSwitch?>(null) }
-    /** Resume pressed this far (m) from where the track was paused: asked first. */
-    var resumingFar by remember { mutableStateOf<Double?>(null) }
-    /** A save waiting for the last batched fixes: Stop/Save mustn't run twice. */
-    var savingTrack by remember { mutableStateOf(false) }
-    LaunchedEffect(recording.status) {
-        when (recording.status) {
-            // A paused track keeps its controls on maps it recorded on, even with no points there.
-            TrackRecorder.Status.RECORDING -> TrackRecorder.recordedOn += entry.id
-            TrackRecorder.Status.IDLE -> {
-                showStopTrack = false; switchingTo = null; resumingFar = null // stopped from the notification
-            }
-            TrackRecorder.Status.PAUSED -> {}
-        }
-    }
     // The points so far, to tell whether a paused track is on this map.
     val liveLine = remember(recording.points, recording.segmentStarts) {
         Feature(
@@ -358,9 +333,6 @@ private fun MapContent(
     var chromeHidden by remember { mutableStateOf(false) }
     // Last measured bar heights, restored explicitly when the bars come back.
     val barHeights = remember { floatArrayOf(0f, 0f) }
-    LaunchedEffect(chromeHidden) {
-        if (chromeHidden) viewport.setInsets(0f, 0f) else viewport.setInsets(barHeights[0], barHeights[1])
-    }
     /** The + tool: a point aimed with the centre crosshair, or a line or area tapped out. */
     var adding by remember { mutableStateOf<AddMode?>(null) }
     val placing = adding == AddMode.POINT
@@ -379,15 +351,8 @@ private fun MapContent(
     var addingTrails by remember { mutableStateOf(false) }
     var trailMode by remember { mutableStateOf(TrailMode.DRAW) }
     // Nothing drawn or picked is saved until it's confirmed.
-    /** The trail being drawn, and those finished before it. */
-    val trailPoints = remember { mutableStateListOf<TrailPoint>() }
-    val pendingTrails = remember { mutableStateListOf<List<TrailPoint>>() }
-    /** Lines picked from the map, by index in [MapLines.lines]; the last one tapped. */
-    val pickSelection = remember { mutableStateListOf<Int>() }
-    var lastPicked by remember { mutableStateOf<Int?>(null) }
-    /** Each change to [pickSelection] (lines added, or removed), for Undo. */
-    val pickHistory = remember { mutableStateListOf<Pair<Boolean, List<Int>>>() }
-    val pendingCount = pendingTrails.size + (if (trailPoints.size >= 2) 1 else 0) + pickSelection.size
+    var draft by remember { mutableStateOf(TrailDraft()) }
+    val pendingCount = draft.count
     var confirmingClose by remember { mutableStateOf(false) }
     val mapLines by produceState<MapLines?>(null, session, addingTrails) { if (addingTrails) value = session.mapLines() }
     /** Lines of [mapLines] already picked, which can't be picked again. */
@@ -397,8 +362,8 @@ private fun MapContent(
         if (alongTrails) value = session.trailNetwork()
     }
     /** While drawing: the trails plus those drawn but not yet confirmed, to snap onto. */
-    val drawNetwork by produceState<TrailNetwork?>(null, session, addingTrails, session.trailLines, pendingTrails.toList()) {
-        if (addingTrails) value = session.trailNetwork(pendingTrails.map { t -> t.map { it.at } })
+    val drawNetwork by produceState<TrailNetwork?>(null, session, addingTrails, session.trailLines, draft.finished) {
+        if (addingTrails) value = session.trailNetwork(draft.finished.map { t -> t.map { it.at } })
     }
     /** The route along trails, with the points it goes through. */
     val measureRoute by produceState<Pair<List<LatLon>, TrailRoute>?>(null, alongTrails, trailNetwork, tapPoints.toList()) {
@@ -414,16 +379,6 @@ private fun MapContent(
     /** A feature whose Download was pressed, in its sheet or its row in Layers. */
     var exportingFeature by remember { mutableStateOf<String?>(null) }
     var showList by remember { mutableStateOf(false) }
-    // Shown once each time the background map comes on screen (map opened or switched on);
-    // if it's switched on from the Features sheet, wait until the sheet closes.
-    LaunchedEffect(basemapSource) {
-        showCredit = false
-        if (basemapSource == null) return@LaunchedEffect
-        snapshotFlow { showList }.first { !it }
-        showCredit = true
-        delay(6_000)
-        showCredit = false
-    }
     /** Which groups are open in the Features list, kept while the map is open. */
     val expandedGroups = remember { mutableStateMapOf<String, Boolean>() }
     var showInfo by remember { mutableStateOf(false) }
@@ -433,87 +388,26 @@ private fun MapContent(
     // sheet's text field opens the keyboard.
     val barsAndCutout = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     val horizontalSafeArea = barsAndCutout.only(WindowInsetsSides.Horizontal)
+    // Standing on another imported map? Offer it once per visit.
+    val suggestedMaps = remember { mutableSetOf<String>() }
+    val otherMapHere = if (myLatLon != null && !onMap && !stale) {
+        allMaps.firstOrNull { it.id != entry.id && !it.archived && it.geo?.contains(myLatLon) == true }
+    } else null
+    // Once per map opened: without a connection, only background areas viewed before can show.
+    val basemapOffline = basemapSource != null && basemap.offline
+    var toldOffline by remember { mutableStateOf(false) }
+    // Only with no tool open: the tools use taps for themselves.
+    val canPress = proj != null && adding == null && !navigating && !addingTrails && !searching
 
-    LaunchedEffect(session) { session.renderBase() }
-    LaunchedEffect(session) { session.followGlobal() }
-    LaunchedEffect(session) { session.pruneGeometry() }
-    LaunchedEffect(session) { session.renderTiles() }
-    // Built ahead once the map shows, so measuring along trails is ready when it's first used.
-    LaunchedEffect(session, session.trailLines) {
-        snapshotFlow { session.base }.first { it != null }
-        session.trailNetwork()
-    }
-    LaunchedEffect(session) {
-        // While moving too, not just once it stops: tiles render nearest the centre first.
-        snapshotFlow { listOf(viewport.scale, viewport.offset, viewport.size, viewport.rotation, session.base, session.seeThrough > 0f) }
-            .collect { session.requestTiles() }
-    }
-    if (basemapSource != null && proj != null) {
-        LaunchedEffect(proj, lifecycleOwner, basemapSource) {
-            // Only while visible: stopping the app or closing the map drops queued downloads and retries.
-            lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                try {
-                    // Only when the tile set changes, and at most every 80 ms while moving, so a
-                    // pinch doesn't queue every zoom level in between. Throttled, not debounced:
-                    // compass turns or a long pan never pause long enough for a debounce.
-                    snapshotFlow { visibleTiles(proj, viewport, density.density, basemapSource.maxZoom).toSet() }.conflate().collect {
-                        basemap.request(basemapSource, it.toList())
-                        delay(80)
-                    }
-                } finally {
-                    basemap.cancelAll()
-                }
-            }
-        }
-    }
-    LaunchedEffect(myLatLon, following) {
-        if (following && onMap) viewport.centerOn(geo.toPage(myLatLon))
-    }
-    // The heading is read here rather than as a key: it changes many times a second, and as a
-    // key every change would recompose the whole screen.
-    LaunchedEffect(compass, myLatLon) {
-        if (!compass || proj == null || myLatLon == null) return@LaunchedEffect
-        snapshotFlow { heading }.collect { h ->
-            if (h == null || adding != null || navigating || addingTrails) return@collect
-            // Turn the map so the heading points up, whatever the map's own north.
-            val a = proj.toScreen(myLatLon)
-            val b = proj.toScreen(Geodesy.destination(myLatLon, h.toDouble(), 50.0))
-            val theta = Math.toDegrees(atan2((b.y - a.y).toDouble(), (b.x - a.x).toDouble())).toFloat()
-            viewport.rotation = normalizeDegrees(-(theta + 90f))
-        }
-    }
     /** Shows [text], replacing the current message rather than queueing behind it; true if [action] was tapped. */
     suspend fun replaceMessage(text: String, action: String? = null, duration: SnackbarDuration = SnackbarDuration.Short): Boolean {
         snackbar.currentSnackbarData?.dismiss()
         return snackbar.showSnackbar(text, action, duration = duration) == SnackbarResult.ActionPerformed
     }
 
-    // Standing on another imported map? Offer it once per visit.
-    val suggestedMaps = remember { mutableSetOf<String>() }
-    val otherMapHere = if (myLatLon != null && !onMap && !stale) {
-        allMaps.firstOrNull { it.id != entry.id && !it.archived && it.geo?.contains(myLatLon) == true }
-    } else null
-    LaunchedEffect(otherMapHere?.id, addingTrails) {
-        // Not while adding trails: opening the other map would drop them. It's offered after.
-        if (addingTrails) return@LaunchedEffect
-        val other = otherMapHere ?: return@LaunchedEffect
-        if (!suggestedMaps.add(other.id)) return@LaunchedEffect
-        if (replaceMessage("You're on \"${other.name}\"", "Open", SnackbarDuration.Long)) onOpenMap(other.id)
-    }
-
     fun showMessage(text: String, duration: SnackbarDuration = SnackbarDuration.Short) = scope.launch { replaceMessage(text, duration = duration) }
 
-    // Once per map opened: without a connection, only background areas viewed before can show.
-    val basemapOffline = basemapSource != null && basemap.offline
-    var toldOffline by remember { mutableStateOf(false) }
-    LaunchedEffect(basemapOffline) {
-        if (basemapOffline && !toldOffline) {
-            // After any message already showing (e.g. a recovered track), not instead of it.
-            snapshotFlow { snackbar.currentSnackbarData }.first { it == null }
-            toldOffline = true
-            showMessage("Can't reach the map server. The background map shows only areas viewed before.")
-        }
-    }
+    val recordingControls = rememberRecordingControls(showMessage = { text, duration -> showMessage(text, duration) }, onRequestLocationPermission = onRequestLocationPermission)
 
     fun exitCompass() {
         compass = false
@@ -527,79 +421,19 @@ private fun MapContent(
         if (compass) exitCompass()
     }
 
-    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    // Approximate location is too coarse for a track: the accuracy filter would keep no points
-    // (or, set to keep every point, ones a kilometre or more off).
-    fun hasPreciseLocation() = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-    fun askForPreciseLocation() {
-        showMessage("Recording a track needs precise location. Allow it, then try again.")
-        onRequestLocationPermission()
-    }
-
-    /** Starts recording (onto [from], if given); false if it couldn't, and the user is told why. */
-    fun beginRecording(from: Feature? = null): Boolean {
-        // Gone to the background while a layer moved or the last track saved: Android refuses the
-        // location service from there, so leave it to be tapped again.
-        if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return false
-        if (!hasPreciseLocation()) {
-            askForPreciseLocation()
-            return false
-        }
-        // The recording notification needs this; recording works without it, just silently.
-        if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-        if (!TrackRecorder.start(context.applicationContext, from)) {
-            showMessage("Still saving the last track. Try again in a moment.")
-            return false
-        }
-        return true
-    }
-
-    fun startRecording() {
-        if (!beginRecording()) return
-        if (locationOn) showMessage("Recording a track.")
-        else showMessage("Recording a track, but device location is off. Turn it on to record points.", SnackbarDuration.Long)
-    }
-
     /** Highlights feature [id] and opens it in the editor sheet. */
     fun openEditor(id: String) {
         selectedId = id
         editingId = id
     }
 
-    fun pauseOrResume() {
-        if (recording.status == TrackRecorder.Status.RECORDING) {
-            // Let fixes batched while the screen was off arrive first.
-            scope.launch {
-                TrackRecorder.awaitPendingFixes()
-                TrackRecorder.pause(context.applicationContext)
-            }
-        }
-        else if (!hasPreciseLocation()) askForPreciseLocation()
-        else resumeGap(recording, location)?.let { resumingFar = it } ?: TrackRecorder.resume(context.applicationContext)
-    }
-
-    /** Ends the recording (see [TrackRecorder.stop]); the track stays where it is, in Tracks. */
-    fun stopTrack(name: String?) {
-        if (savingTrack) return
-        savingTrack = true
-        scope.launch {
-            try {
-                TrackRecorder.awaitPendingFixes()
-                val saved = TrackRecorder.stop(context.applicationContext, name)
-                showMessage(if (saved == null) "Nothing was recorded, so the track was removed." else "Stopped \"${saved.name}\".")
-            } finally {
-                savingTrack = false
-            }
-        }
-    }
+    fun pauseOrResume() = recordingControls.pauseOrResume(recording, location)
 
     /** Records more onto [f]. Its layer becomes global if it isn't, since recordings are saved there. */
     fun continueTrack(f: Feature) {
         val layer = session.layers.find { it.id == f.layerId } ?: return
-        if (layer.global) return run { if (beginRecording(from = f)) showMessage("Continuing \"${f.name}\".") }
-        if (!hasPreciseLocation()) return askForPreciseLocation()
+        if (layer.global) return run { recordingControls.begin(from = f, started = "Continuing \"${f.name}\".") }
+        if (!recordingControls.hasPreciseLocation()) return recordingControls.askForPreciseLocation()
         // The layer moves first, so the track is recorded into where it will stay. If it can't
         // move (the library says why), nothing starts.
         scope.launch {
@@ -607,9 +441,11 @@ private fun MapContent(
             val moved = session.library.global.value.features.find { it.id == f.id } ?: return@launch
             // Another track started while the layer moved: ask before stopping it.
             if (TrackRecorder.state.value.status != TrackRecorder.Status.IDLE) return@launch run { switchingTo = TrackSwitch(moved) }
-            if (beginRecording(from = moved)) {
-                showMessage("Continuing \"${f.name}\". \"${layer.name}\" now shows on every map it covers, so the track can keep growing.", SnackbarDuration.Long)
-            }
+            recordingControls.begin(
+                from = moved,
+                started = "Continuing \"${f.name}\". \"${layer.name}\" now shows on every map it covers, so the track can keep growing.",
+                duration = SnackbarDuration.Long,
+            )
         }
     }
 
@@ -617,24 +453,15 @@ private fun MapContent(
     fun requestRecording(from: Feature? = null) {
         when {
             recording.status != TrackRecorder.Status.IDLE -> switchingTo = TrackSwitch(from)
-            from == null -> startRecording()
+            from == null -> recordingControls.begin()
             else -> continueTrack(from)
         }
     }
 
     /** Stops the current track (it's kept), then starts or continues as [to] says. */
-    fun switchTrack(to: TrackSwitch) {
-        if (savingTrack) return
-        savingTrack = true
-        scope.launch {
-            try {
-                if (!TrackRecorder.stopAndWait(context.applicationContext)) return@launch
-                val from = to.continuing?.let { f -> session.features.find { it.id == f.id } }
-                if (from == null) startRecording() else continueTrack(from)
-            } finally {
-                savingTrack = false
-            }
-        }
+    fun switchTrack(to: TrackSwitch) = recordingControls.stopThen {
+        val from = to.continuing?.let { f -> session.features.find { it.id == f.id } }
+        if (from == null) recordingControls.begin() else continueTrack(from)
     }
 
     fun addPoint(at: LatLon) {
@@ -702,21 +529,6 @@ private fun MapContent(
             tapPoints += listOf(me, to)
         }
     }
-    // The first fix on this map after "Find route" becomes the route's start (after adding trails, if that's open).
-    LaunchedEffect(routeFromMe, onMap, addingTrails) {
-        val me = myLatLon ?: return@LaunchedEffect
-        if (!routeFromMe || !navigating || !onMap || addingTrails) return@LaunchedEffect
-        routeFromMe = false
-        tapPoints.add(0, me)
-    }
-    // Once that route is found, the map zooms out (never in) if that's needed to see all of it.
-    LaunchedEffect(revealRoute, currentRoute) {
-        val route = currentRoute ?: return@LaunchedEffect
-        if (!revealRoute || routeFromMe || tapPoints.size < 2) return@LaunchedEffect
-        revealRoute = false
-        revealPath(route.points)
-    }
-
     /** Zooms to fit [list] (or centres on a single point). */
     fun showFeatures(features: List<Feature>) {
         val g = session.geometry ?: return
@@ -735,23 +547,6 @@ private fun MapContent(
         selectedId = f.id
     }
 
-    // Opened to show a feature (a track, from its list of maps): once the view has its size.
-    LaunchedEffect(focusFeatureId) {
-        val id = focusFeatureId ?: return@LaunchedEffect
-        snapshotFlow { viewport.size }.first { it != IntSize.Zero }
-        withFrameNanos {}
-        session.features.find { it.id == id }?.let(::showFeature)
-        onFocused()
-    }
-
-    fun discardTrails() {
-        trailPoints.clear()
-        pendingTrails.clear()
-        pickSelection.clear()
-        pickHistory.clear()
-        lastPicked = null
-    }
-
     fun startAddingTrails() {
         selectedId = null
         adding = null
@@ -759,24 +554,18 @@ private fun MapContent(
         searching = false
         stopAutoMove()
         trailMode = TrailMode.DRAW
-        discardTrails()
+        draft = TrailDraft()
         addingTrails = true
-    }
-
-    /** Sets the trail being drawn aside (if it has a line's worth of points) to start the next. */
-    fun nextTrail() {
-        if (trailPoints.size >= 2) pendingTrails += trailPoints.toList()
-        trailPoints.clear()
     }
 
     /** Saves everything drawn or picked, and says where it went. */
     fun confirmTrails() {
-        nextTrail()
-        val drawn = pendingTrails.size
-        val picked = pickSelection.size
-        pendingTrails.forEach { t -> session.addTrail(t.map { it.at }) }
-        mapLines?.let { m -> session.addMapLines(pickSelection.map { m.lines[it] }) }
-        discardTrails()
+        val done = draft.next()
+        draft = TrailDraft()
+        val drawn = done.finished.size
+        val picked = done.picked.size
+        done.finished.forEach { t -> session.addTrail(t.map { it.at }) }
+        mapLines?.let { m -> session.addMapLines(done.picked.map { m.lines[it] }) }
         val n = drawn + picked
         if (n == 0) return
         val kinds = setOfNotNull(LayerKind.DRAWN_TRAILS.takeIf { drawn > 0 }, LayerKind.MAP_LINES.takeIf { picked > 0 })
@@ -788,86 +577,10 @@ private fun MapContent(
         }
     }
 
-    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null || geo == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            try {
-                val imported = withContext(Dispatchers.IO) {
-                    val name = context.displayName(uri) ?: "Imported"
-                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readNBytes(MAX_IMPORT_BYTES + 1) }
-                        ?: throw FeatureImportException("Couldn't open the file.")
-                    if (bytes.size > MAX_IMPORT_BYTES) throw FeatureImportException("The file is too large to import.")
-                    val palette = MapStyle.featureColors.filterKeys { it != "Black" }.values.toList()
-                    val color = palette[(session.layers.count { it.kind != LayerKind.DEFAULT } + 3) % palette.size].toArgb()
-                    FeatureImport.parse(name, bytes, color).also { data ->
-                        // Project now, off the main thread, so the first frame doesn't stall on long tracks.
-                        data.features.forEach { session.geometry?.shape(it) }
-                    }
-                }
-                session.addLayer(imported)
-                showList = false
-                expandedGroups[imported.layers.first().id] = true
-                val outside = imported.features.count { f -> f.points.none { geo.contains(it) } }
-                val n = imported.features.size
-                val what = "$n ${if (n == 1) "feature" else "features"}"
-                showMessage(
-                    when (outside) {
-                        0 -> "Imported $what into \"${imported.layers.first().name}\", hidden. Tick it in Layers to show it."
-                        n -> "Imported $what, but none of them are on this map"
-                        else -> "Imported $what ($outside outside this map), hidden. Tick it in Layers to show it."
-                    },
-                    SnackbarDuration.Long,
-                )
-            } catch (e: FeatureImportException) {
-                showMessage(e.message ?: "Import failed")
-            } catch (e: Exception) {
-                showMessage("Import failed: ${e.message ?: e.javaClass.simpleName}")
-            }
-        }
-    }
-
-    val savePdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
-        if (uri != null) scope.launch {
-            showMessage(if (session.library.exportPdf(entry.id, uri)) "Exported the map's PDF." else "Couldn't export the PDF.")
-        }
-    }
-
-    val keyboard = LocalSoftwareKeyboardController.current
-    val haptics = LocalHapticFeedback.current
-    // After search closes, the panel keeps riding the keyboard until it has slid away,
-    // so both go down together instead of the panel snapping first.
-    var holdForKeyboard by remember { mutableStateOf(false) }
-    val imeVisible = WindowInsets.isImeVisible
-    LaunchedEffect(imeVisible, editingId, showList) {
-        if (!imeVisible || editingId != null || showList) holdForKeyboard = false
-    }
-    // The keyboard takes the first Back itself. If nothing has been typed, that same Back
-    // closes search too; with a query, it just drops the keyboard so the results can be browsed.
-    var keyboardShownWhileSearching by remember { mutableStateOf(false) }
-    LaunchedEffect(imeVisible, searching) {
-        if (!searching) keyboardShownWhileSearching = false
-        else if (imeVisible) keyboardShownWhileSearching = true
-        else if (keyboardShownWhileSearching && searchQuery.isBlank()) {
-            keyboardShownWhileSearching = false
-            searching = false
-        }
-    }
-
     fun closeSearch() {
         if (imeVisible) holdForKeyboard = true
         keyboard?.hide()
         searching = false
-    }
-
-    BackHandler {
-        when {
-            chromeHidden -> chromeHidden = false
-            searching -> closeSearch()
-            addingTrails -> if (pendingCount > 0) confirmingClose = true else addingTrails = false
-            pressed != null -> pressed = null
-            navigating || adding != null -> closeTools()
-            else -> onBack()
-        }
     }
 
     fun goTo(p: LatLon) {
@@ -908,8 +621,6 @@ private fun MapContent(
         }
     }
 
-    // Only with no tool open: the tools use taps for themselves.
-    val canPress = proj != null && adding == null && !navigating && !addingTrails && !searching
     fun press(p: LatLon) {
         pressed = p
         selectedId = null
@@ -919,6 +630,160 @@ private fun MapContent(
         if (chromeHidden) {
             chromeHidden = false
             viewport.centerOn(geo!!.toPage(p))
+        }
+    }
+
+    fun export(name: String, features: List<Feature>, layers: List<FeatureLayer>, kml: Boolean, failed: String) = scope.launch {
+        val written = exportAndShare(context, name, features, layers, kml) { replaceMessage(it, "Share", SnackbarDuration.Long) }
+        if (!written) showMessage(failed)
+    }
+
+    fun importFile(uri: Uri?) {
+        if (uri == null || geo == null) return
+        scope.launch {
+            try {
+                val imported = readImport(context, uri, session)
+                session.addLayer(imported)
+                showList = false
+                expandedGroups[imported.layers.first().id] = true
+                showMessage(importedMessage(imported, geo), SnackbarDuration.Long)
+            } catch (e: FeatureImportException) {
+                showMessage(e.message ?: "Import failed")
+            } catch (e: Exception) {
+                showMessage("Import failed: ${e.message ?: e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    fun savePdf(uri: Uri?) {
+        if (uri != null) scope.launch {
+            showMessage(if (session.library.exportPdf(entry.id, uri)) "Exported the map's PDF." else "Couldn't export the PDF.")
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { importFile(it) }
+    val savePdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { savePdf(it) }
+
+    DisposableEffect(tracker) {
+        tracker.compassWanted = true
+        onDispose { tracker.compassWanted = false }
+    }
+    LaunchedEffect(session) { if (session.basemapChoice == null) session.setBasemap(defaultBasemap) }
+    LaunchedEffect(recording.status) {
+        when (recording.status) {
+            // A paused track keeps its controls on maps it recorded on, even with no points there.
+            TrackRecorder.Status.RECORDING -> TrackRecorder.recordedOn += entry.id
+            TrackRecorder.Status.IDLE -> {
+                switchingTo = null // stopped from the notification
+            }
+            TrackRecorder.Status.PAUSED -> {}
+        }
+    }
+    LaunchedEffect(chromeHidden) {
+        if (chromeHidden) viewport.setInsets(0f, 0f) else viewport.setInsets(barHeights[0], barHeights[1])
+    }
+    // Shown once each time the background map comes on screen (map opened or switched on);
+    // if it's switched on from the Features sheet, wait until the sheet closes.
+    LaunchedEffect(basemapSource) {
+        showCredit = false
+        if (basemapSource == null) return@LaunchedEffect
+        snapshotFlow { showList }.first { !it }
+        showCredit = true
+        delay(6_000)
+        showCredit = false
+    }
+    LaunchedEffect(session) { session.renderBase() }
+    LaunchedEffect(session) { session.followGlobal() }
+    LaunchedEffect(session) { session.pruneGeometry() }
+    LaunchedEffect(session) { session.renderTiles() }
+    // Built ahead once the map shows, so measuring along trails is ready when it's first used.
+    LaunchedEffect(session, session.trailLines) {
+        snapshotFlow { session.base }.first { it != null }
+        session.trailNetwork()
+    }
+    LaunchedEffect(session) {
+        // While moving too, not just once it stops: tiles render nearest the centre first.
+        snapshotFlow { listOf(viewport.scale, viewport.offset, viewport.size, viewport.rotation, session.base, session.seeThrough > 0f) }
+            .collect { session.requestTiles() }
+    }
+    if (basemapSource != null && proj != null) BasemapRequests(basemap, basemapSource, proj, viewport)
+    LaunchedEffect(myLatLon, following) {
+        if (following && onMap) viewport.centerOn(geo.toPage(myLatLon))
+    }
+    // The heading is read here rather than as a key: it changes many times a second, and as a
+    // key every change would recompose the whole screen.
+    LaunchedEffect(compass, myLatLon) {
+        if (!compass || proj == null || myLatLon == null) return@LaunchedEffect
+        snapshotFlow { heading }.collect { h ->
+            if (h == null || adding != null || navigating || addingTrails) return@collect
+            // Turn the map so the heading points up, whatever the map's own north.
+            val a = proj.toScreen(myLatLon)
+            val b = proj.toScreen(Geodesy.destination(myLatLon, h.toDouble(), 50.0))
+            val theta = Math.toDegrees(atan2((b.y - a.y).toDouble(), (b.x - a.x).toDouble())).toFloat()
+            viewport.rotation = normalizeDegrees(-(theta + 90f))
+        }
+    }
+    LaunchedEffect(otherMapHere?.id, addingTrails) {
+        // Not while adding trails: opening the other map would drop them. It's offered after.
+        if (addingTrails) return@LaunchedEffect
+        val other = otherMapHere ?: return@LaunchedEffect
+        if (!suggestedMaps.add(other.id)) return@LaunchedEffect
+        if (replaceMessage("You're on \"${other.name}\"", "Open", SnackbarDuration.Long)) onOpenMap(other.id)
+    }
+
+    LaunchedEffect(basemapOffline) {
+        if (basemapOffline && !toldOffline) {
+            // After any message already showing (e.g. a recovered track), not instead of it.
+            snapshotFlow { snackbar.currentSnackbarData }.first { it == null }
+            toldOffline = true
+            showMessage("Can't reach the map server. The background map shows only areas viewed before.")
+        }
+    }
+
+    // The first fix on this map after "Find route" becomes the route's start (after adding trails, if that's open).
+    LaunchedEffect(routeFromMe, onMap, addingTrails) {
+        val me = myLatLon ?: return@LaunchedEffect
+        if (!routeFromMe || !navigating || !onMap || addingTrails) return@LaunchedEffect
+        routeFromMe = false
+        tapPoints.add(0, me)
+    }
+    // Once that route is found, the map zooms out (never in) if that's needed to see all of it.
+    LaunchedEffect(revealRoute, currentRoute) {
+        val route = currentRoute ?: return@LaunchedEffect
+        if (!revealRoute || routeFromMe || tapPoints.size < 2) return@LaunchedEffect
+        revealRoute = false
+        revealPath(route.points)
+    }
+
+    // Opened to show a feature (a track, from its list of maps): once the view has its size.
+    LaunchedEffect(focusFeatureId) {
+        val id = focusFeatureId ?: return@LaunchedEffect
+        snapshotFlow { viewport.size }.first { it != IntSize.Zero }
+        withFrameNanos {}
+        session.features.find { it.id == id }?.let { showFeature(it) }
+        onFocused()
+    }
+
+    LaunchedEffect(imeVisible, editingId, showList) {
+        if (!imeVisible || editingId != null || showList) holdForKeyboard = false
+    }
+    LaunchedEffect(imeVisible, searching) {
+        if (!searching) keyboardShownWhileSearching = false
+        else if (imeVisible) keyboardShownWhileSearching = true
+        else if (keyboardShownWhileSearching && searchQuery.isBlank()) {
+            keyboardShownWhileSearching = false
+            searching = false
+        }
+    }
+
+    BackHandler {
+        when {
+            chromeHidden -> chromeHidden = false
+            searching -> closeSearch()
+            addingTrails -> if (pendingCount > 0) confirmingClose = true else addingTrails = false
+            pressed != null -> pressed = null
+            navigating || adding != null -> closeTools()
+            else -> onBack()
         }
     }
 
@@ -957,21 +822,16 @@ private fun MapContent(
                     val net = drawNetwork
                     fun within(q: LatLon, reach: Dp) = (proj.toScreen(q) - pos).getDistance() <= with(density) { reach.toPx() }
                     val onTrail = net?.nearestEnd(p)?.takeIf { within(it, 24.dp) } ?: net?.snap(p)?.point?.takeIf { within(it, 16.dp) }
-                    trailPoints += TrailPoint(onTrail ?: p, joined = onTrail != null)
+                    draft = draft.add(TrailPoint(onTrail ?: p, joined = onTrail != null))
                 } else if (addingTrails) {
                     val lines = mapLines ?: return@MapView
-                    lines.hitTest(pos, viewport, with(density) { 16.dp.toPx() }) { it in usedLines }?.let { i ->
-                        val add = i !in pickSelection
-                        if (add) pickSelection += i else pickSelection -= i
-                        pickHistory += add to listOf(i)
-                        lastPicked = i
-                    }
+                    lines.hitTest(pos, viewport, with(density) { 16.dp.toPx() }) { it in usedLines }?.let { draft = draft.togglePick(it) }
                 } else if (tapping) {
                     val p = proj.toLatLon(pos)
                     // Along trails, a tap close to a trail goes on it.
                     val snap = if (alongTrails) trailNetwork?.snap(p) else null
                     val near = snap != null && (proj.toScreen(snap.point) - pos).getDistance() <= with(density) { 24.dp.toPx() }
-                    val q = if (near) snap!!.point else p
+                    val q = if (near) snap.point else p
                     // Still waiting for a fix after "Find route": a tap is where to start instead.
                     if (routeFromMe) {
                         routeFromMe = false
@@ -1001,7 +861,7 @@ private fun MapContent(
             },
             onLongPress = if (canPress) { pos ->
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                press(proj!!.toLatLon(pos))
+                press(proj.toLatLon(pos))
             } else null,
             underlay = {
                 if (basemapSource != null && proj != null) drawBasemap(basemap, basemapSource, visibleTiles(proj, viewport, density.density, basemapSource.maxZoom), proj, tilePaint)
@@ -1015,10 +875,10 @@ private fun MapContent(
                 val metersPerDp = Geodesy.distance(proj.toLatLon(mid), proj.toLatLon(mid + Offset(100f, 0f))) / 100 * this.density
                 drawShapes(shown, selectedId, session.geometry!!, viewport, quietLineWidthDp(metersPerDp))
                 if (addingTrails) {
-                    if (trailMode == TrailMode.PICK) mapLines?.let { drawPickableLines(it, usedLines, pickSelection.toSet(), viewport) }
+                    if (trailMode == TrailMode.PICK) mapLines?.let { drawPickableLines(it, usedLines, draft.picked.toSet(), viewport) }
                     drawTrails(session.trailFeatures, session.geometry, viewport)
-                    pendingTrails.forEach { drawTrailInProgress(it, proj) }
-                    drawTrailInProgress(trailPoints, proj)
+                    draft.finished.forEach { drawTrailInProgress(it, proj) }
+                    drawTrailInProgress(draft.drawing, proj)
                 }
                 // Points over every line, including the live track, so they're never hidden.
                 drawPins(shown, selectedId, session.geometry, viewport)
@@ -1032,84 +892,66 @@ private fun MapContent(
             }
         }
 
-        // Overlaid just below the top bar so they never move anything else.
-        if (geo != null) {
-            val overlayTop = if (chromeHidden) {
-                WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-            } else {
-                with(density) { barHeights[0].toDp() }
-            }
-            Column(
-                Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = overlayTop + 4.dp, start = 8.dp, end = 8.dp)
-                    .windowInsetsPadding(horizontalSafeArea),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                navTarget?.let { target ->
-                    NavigationBanner(
-                        target = target,
-                        me = myLatLon,
-                        arrowAngle = if (myLatLon != null && proj != null) screenAngle(proj, viewport, myLatLon, target.position) else null,
-                        units = units,
-                        onStop = { navTarget = null },
-                        locationOn = locationOn,
-                    )
+        Box(Modifier.fillMaxSize()) {
+            // Overlaid just below the top bar so they never move anything else.
+            if (geo != null) {
+                val overlayTop = if (chromeHidden) {
+                    WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+                } else {
+                    with(density) { barHeights[0].toDp() }
                 }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                    AnimatedVisibility(
-                        visible = basemapSource != null && showCredit,
-                        enter = fadeIn(),
-                        exit = fadeOut(),
-                        modifier = Modifier.weight(1f, fill = false),
-                    ) { BasemapAttribution(basemapSource ?: BasemapSource.OSM) }
-                    Spacer(Modifier.weight(1f))
-                    if ((compass || abs(viewport.rotation) > 0.5f) && proj != null) {
+                MapTopOverlay(
+                    navTarget = navTarget,
+                    me = myLatLon,
+                    navArrowAngle = navTarget?.let { t -> if (myLatLon != null && proj != null) screenAngle(proj, viewport, myLatLon, t.position) else null },
+                    units = units,
+                    locationOn = locationOn,
+                    onStopNavigation = { navTarget = null },
+                    basemap = basemapSource,
+                    showCredit = showCredit,
+                    northAngle = if ((compass || abs(viewport.rotation) > 0.5f) && proj != null) {
                         val c = geo.toLatLon(viewport.center)
-                        CompassButton(
-                            northAngle = screenAngle(proj, viewport, c, Geodesy.destination(c, 0.0, 100.0)),
-                            onClick = ::exitCompass,
-                        )
-                    }
-                }
+                        screenAngle(proj, viewport, c, Geodesy.destination(c, 0.0, 100.0))
+                    } else null,
+                    onNorthUp = { exitCompass() },
+                    modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = overlayTop + 4.dp, start = 8.dp, end = 8.dp)
+                        .windowInsetsPadding(horizontalSafeArea),
+                )
             }
-        }
 
-        AnimatedVisibility(
-            visible = !chromeHidden,
-            enter = slideInVertically { -it } + fadeIn(),
-            exit = slideOutVertically { -it } + fadeOut(),
-        ) {
-        TopAppBar(
-            title = { Text(entry.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            navigationIcon = {
+            AnimatedVisibility(
+                visible = !chromeHidden,
+                enter = slideInVertically { -it } + fadeIn(),
+                exit = slideOutVertically { -it } + fadeOut(),
+            ) {
+            MapTopBar(
+                title = entry.name,
                 // Trails drawn or picked but not added yet: ask first, as when closing them.
-                IconButton(onClick = { if (addingTrails && pendingCount > 0) confirmingClose = true else onBack() }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
-                }
-            },
-            actions = {
+                onBack = { if (addingTrails && pendingCount > 0) confirmingClose = true else onBack() },
                 // Hidden while adding or navigating, so opening search can't discard that work.
-                if (geo != null && adding == null && !navigating && !addingTrails) IconButton(onClick = {
+                onSearch = if (geo != null && adding == null && !navigating && !addingTrails) ({
                     closeTools()
                     searchQuery = ""
                     searching = true
-                }) { Icon(Icons.Filled.Search, "Search or go to coordinates") }
-                IconButton(onClick = { showInfo = true }) { Icon(Icons.Filled.Info, "Map info") }
-                MapMenu(
-                    canExport = session.features.isNotEmpty(),
-                    canImport = geo != null,
-                    onImport = { importLauncher.launch(IMPORT_TYPES) },
-                    onSavePdf = { savePdfLauncher.launch(entry.name.replace('/', '_') + ".pdf") },
-                    onZoomToMap = { following = false; viewport.fit() },
-                    onExport = { exporting = true },
-                )
-            },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)),
-            modifier = Modifier.onSizeChanged {
-                barHeights[0] = it.height.toFloat()
-                if (!chromeHidden) viewport.setInsets(top = barHeights[0])
-            },
-        )
+                }) else null,
+                onInfo = { showInfo = true },
+                menu = {
+                    MapMenu(
+                        canExport = session.features.isNotEmpty(),
+                        canImport = geo != null,
+                        onImport = { importLauncher.launch(IMPORT_TYPES) },
+                        onSavePdf = { savePdfLauncher.launch(entry.name.replace('/', '_') + ".pdf") },
+                        onZoomToMap = { following = false; viewport.fit() },
+                        onExport = { exporting = true },
+                    )
+                },
+                modifier = Modifier.onSizeChanged {
+                    barHeights[0] = it.height.toFloat()
+                    if (!chromeHidden) viewport.setInsets(top = barHeights[0])
+                },
+            )
+            }
+
         }
 
         Column(
@@ -1128,7 +970,7 @@ private fun MapContent(
                     myLocation = myLatLon,
                     format = format,
                     units = units,
-                    onGoTo = ::goTo,
+                    onGoTo = { goTo(it) },
                     onAddPoint = { p ->
                         closeSearch()
                         following = false
@@ -1156,31 +998,7 @@ private fun MapContent(
                     if (geo != null) ScaleBar(geo, viewport, units)
                 }
                 Spacer(Modifier.weight(1f))
-                FloatingActionButton(
-                    onClick = ::locate,
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.semantics {
-                        stateDescription = when {
-                            compass -> "Compass mode"
-                            following -> "Following"
-                            else -> "Not following"
-                        }
-                    },
-                ) {
-                    Icon(
-                        when {
-                            compass -> Icons.Filled.Explore
-                            following -> Icons.Filled.GpsFixed
-                            else -> Icons.Filled.GpsNotFixed
-                        },
-                        when {
-                            compass -> "Compass mode. Tap for north up."
-                            following -> "Following you. Tap for compass mode."
-                            else -> "My location"
-                        },
-                        tint = if (following || compass) MapStyle.locationDot else MaterialTheme.colorScheme.onSurface,
-                    )
-                }
+                LocateButton(compass, following, onClick = { locate() })
             }
             }
             AnimatedVisibility(
@@ -1206,9 +1024,9 @@ private fun MapContent(
                         RecordingBar(
                             state = recording,
                             units = units,
-                            onPauseResume = ::pauseOrResume,
-                            onStop = { if (!savingTrack) showStopTrack = true },
-                            onOpen = { recording.trackId?.let(::openEditor) },
+                            onPauseResume = { pauseOrResume() },
+                            onStop = recordingControls::requestStop,
+                            onOpen = { recording.trackId?.let { openEditor(it) } },
                         )
                     }
                     // Every mode fits the same fixed height, so the panel never resizes.
@@ -1219,145 +1037,126 @@ private fun MapContent(
                         minOf(PANEL_HEIGHT * LocalDensity.current.fontScale.coerceIn(1f, 2f), with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } * 0.4f),
                     )
                     Box(Modifier.fillMaxWidth().height(panelHeight)) {
-                    if (searching && geo != null) {
-                        SearchPanel(
-                            query = searchQuery,
-                            onQueryChange = { searchQuery = it },
-                            onGo = {
-                                val matches = searchMatches(searchQuery, session.features)
-                                val coordinate = CoordinateParser.parse(searchQuery)
-                                when {
-                                    coordinate != null -> goTo(coordinate)
-                                    matches.size == 1 -> {
-                                        val f = matches.single()
-                                        closeSearch()
-                                        showFeature(f)
+                        if (searching && geo != null) {
+                            SearchPanel(
+                                query = searchQuery,
+                                onQueryChange = { searchQuery = it },
+                                onGo = {
+                                    val matches = searchMatches(searchQuery, session.features)
+                                    val coordinate = CoordinateParser.parse(searchQuery)
+                                    when {
+                                        coordinate != null -> goTo(coordinate)
+                                        matches.size == 1 -> {
+                                            val f = matches.single()
+                                            closeSearch()
+                                            showFeature(f)
+                                        }
+                                        // Several matches: drop the keyboard so the list is easy to pick from.
+                                        else -> keyboard?.hide()
                                     }
-                                    // Several matches: drop the keyboard so the list is easy to pick from.
-                                    else -> keyboard?.hide()
-                                }
-                            },
-                            onClose = ::closeSearch,
-                        )
-                    } else if (adding != null && geo != null) {
-                        val mode = adding!!
-                        AddPanel(
-                            mode = mode,
-                            target = geo.toLatLon(viewport.center),
-                            points = tapPoints,
-                            format = format,
-                            units = units,
-                            onModeChange = { adding = it },
-                            onUndo = { tapPoints.removeLastOrNull() },
-                            onPlace = {
-                                val at = geo.toLatLon(viewport.center)
-                                closeTools()
-                                addPoint(at)
-                            },
-                            onSave = { saveShape(mode == AddMode.AREA, tapPoints.toList()) },
-                            onClose = ::closeTools,
-                        )
-                    } else if (addingTrails) {
-                        TrailPanel(
-                            mode = trailMode,
-                            points = trailPoints.size,
-                            trailNumber = pendingTrails.size + 1,
-                            pending = pendingCount,
-                            drawing = drawNetwork,
-                            canUndo = if (trailMode == TrailMode.DRAW) trailPoints.isNotEmpty() || pendingTrails.isNotEmpty() else pickHistory.isNotEmpty(),
-                            lines = mapLines,
-                            selected = pickSelection.size,
-                            likeLast = lastPicked?.let { i ->
-                                mapLines?.let { m -> m.byStyle.getValue(m.lines[i].style).filter { it !in usedLines } }
-                            },
-                            likeAllSelected = lastPicked?.let { i ->
-                                mapLines?.let { m -> m.byStyle.getValue(m.lines[i].style).all { it in pickSelection || it in usedLines } }
-                            } ?: true,
-                            onModeChange = { trailMode = it },
-                            onUndo = {
-                                if (trailMode == TrailMode.DRAW) {
-                                    if (trailPoints.isNotEmpty()) trailPoints.removeAt(trailPoints.lastIndex)
-                                    else pendingTrails.removeLastOrNull()?.let { trailPoints += it } // back into the last trail
-                                } else {
-                                    pickHistory.removeLastOrNull()?.let { (added, lines) ->
-                                        if (added) pickSelection.removeAll(lines) else pickSelection += lines.filter { it !in pickSelection }
-                                        lastPicked = pickHistory.lastOrNull()?.second?.lastOrNull()
-                                    }
-                                }
-                            },
-                            onNextTrail = ::nextTrail,
-                            onSelectLike = { like ->
-                                val added = like.filter { it !in pickSelection }
-                                pickSelection += added
-                                pickHistory += true to added
-                            },
-                            onConfirm = ::confirmTrails,
-                            onClose = { if (pendingCount > 0) confirmingClose = true else addingTrails = false },
-                        )
-                    } else if (navigating) {
-                        NavigatePanel(
-                            points = tapPoints,
-                            mode = navMode,
-                            trails = trailNetwork.takeIf { alongTrails },
-                            route = currentRoute,
-                            hasLineLayers = alongTrails && session.features.any { it.type == FeatureType.LINE && it.layerId != FeatureLayer.DEFAULT_ID },
-                            waitingForLocation = routeFromMe,
-                            units = units,
-                            // Changing mode or undoing a point makes it the user's own route: the view is theirs too.
-                            onModeChange = { navMode = it; revealRoute = false },
-                            onOpenLayers = { showList = true },
-                            onAddTrails = ::startAddingTrails,
-                            onImport = { importLauncher.launch(IMPORT_TYPES) },
-                            onUndo = {
-                                routeFromMe = false
-                                revealRoute = false
-                                tapPoints.removeLastOrNull()
-                            },
-                            onSave = { saveShape(false, if (alongTrails) currentRoute!!.points else tapPoints.toList()) },
-                            onClose = ::closeTools,
-                        )
-                    } else if (pressed != null && geo != null) {
-                        val at = pressed!!
-                        PressedPanel(
-                            at = at,
-                            me = myLatLon,
-                            format = format,
-                            units = units,
-                            onCopy = {
-                                copyCoordinates(context, at)
-                                pressed = null
-                            },
-                            onRoute = { findRoute(at) },
-                            onAdd = {
-                                pressed = null
-                                addPoint(at)
-                            },
-                            onClose = { pressed = null },
-                        )
-                    } else {
-                        Column {
-                        StatusLine(geo, location, onMap, fixAgeSeconds, hasLocationPermission, locationOn, format, units, onRequestLocationPermission, openLocationSettings)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            ToolbarButton(Icons.Filled.Add, "Add", enabled = geo != null) {
-                                // Aim with the crosshair, starting at your position when you're on the map.
-                                startTool()
-                                if (onMap) viewport.centerOn(geo.toPage(myLatLon))
-                                adding = AddMode.POINT
+                                },
+                                onClose = { closeSearch() },
+                            )
+                        } else if (adding != null && geo != null) {
+                            val mode = adding!!
+                            AddPanel(
+                                mode = mode,
+                                target = geo.toLatLon(viewport.center),
+                                points = tapPoints,
+                                format = format,
+                                units = units,
+                                onModeChange = { adding = it },
+                                onUndo = { tapPoints.removeLastOrNull() },
+                                onPlace = {
+                                    val at = geo.toLatLon(viewport.center)
+                                    closeTools()
+                                    addPoint(at)
+                                },
+                                onSave = { saveShape(mode == AddMode.AREA, tapPoints.toList()) },
+                                onClose = { closeTools() },
+                            )
+                        } else if (addingTrails) {
+                            TrailPanel(
+                                mode = trailMode,
+                                points = draft.drawing.size,
+                                trailNumber = draft.finished.size + 1,
+                                pending = pendingCount,
+                                drawing = drawNetwork,
+                                canUndo = draft.canUndo(drawMode = trailMode == TrailMode.DRAW),
+                                lines = mapLines,
+                                selected = draft.picked.size,
+                                likeLast = mapLines?.let { draft.likeLast(it, usedLines) },
+                                likeAllSelected = mapLines?.let { draft.likeLastAllPicked(it, usedLines) } ?: true,
+                                onModeChange = { trailMode = it },
+                                onUndo = { draft = draft.undo(drawMode = trailMode == TrailMode.DRAW) },
+                                onNextTrail = { draft = draft.next() },
+                                onSelectLike = { draft = draft.pickAll(it) },
+                                onConfirm = { confirmTrails() },
+                                onClose = { if (pendingCount > 0) confirmingClose = true else addingTrails = false },
+                            )
+                        } else if (navigating) {
+                            NavigatePanel(
+                                points = tapPoints,
+                                mode = navMode,
+                                trails = trailNetwork.takeIf { alongTrails },
+                                route = currentRoute,
+                                hasLineLayers = alongTrails && session.features.any { it.type == FeatureType.LINE && it.layerId != FeatureLayer.DEFAULT_ID },
+                                waitingForLocation = routeFromMe,
+                                units = units,
+                                // Changing mode or undoing a point makes it the user's own route: the view is theirs too.
+                                onModeChange = { navMode = it; revealRoute = false },
+                                onOpenLayers = { showList = true },
+                                onAddTrails = { startAddingTrails() },
+                                onImport = { importLauncher.launch(IMPORT_TYPES) },
+                                onUndo = {
+                                    routeFromMe = false
+                                    revealRoute = false
+                                    tapPoints.removeLastOrNull()
+                                },
+                                onSave = { saveShape(false, if (alongTrails) currentRoute!!.points else tapPoints.toList()) },
+                                onClose = { closeTools() },
+                            )
+                        } else if (pressed != null && geo != null) {
+                            val at = pressed!!
+                            PressedPanel(
+                                at = at,
+                                me = myLatLon,
+                                format = format,
+                                units = units,
+                                onCopy = {
+                                    copyCoordinates(context, at)
+                                    pressed = null
+                                },
+                                onRoute = { findRoute(at) },
+                                onAdd = {
+                                    pressed = null
+                                    addPoint(at)
+                                },
+                                onClose = { pressed = null },
+                            )
+                        } else {
+                            Column {
+                            StatusLine(geo, location, onMap, fixAgeSeconds, hasLocationPermission, locationOn, format, units, onRequestLocationPermission, openLocationSettings)
+                            MainToolbar(
+                                georeferenced = geo != null,
+                                recordingHere = recordingHere,
+                                shownCount = session.shownFeatures.size,
+                                onAdd = {
+                                    // Aim with the crosshair, starting at your position when you're on the map.
+                                    startTool()
+                                    if (onMap) viewport.centerOn(geo.toPage(myLatLon))
+                                    adding = AddMode.POINT
+                                },
+                                onNavigate = {
+                                    startTool()
+                                    navigating = true
+                                },
+                                onTrack = { if (recordingHere) recordingControls.requestStop() else requestRecording() },
+                                onLayers = { showList = true },
+                            )
                             }
-                            ToolbarButton(Icons.Filled.Route, "Navigate", enabled = geo != null) {
-                                startTool()
-                                navigating = true
-                            }
-                            // Works on maps without location information too: the track is kept in Tracks.
-                            ToolbarButton(if (recordingHere) Icons.Filled.Stop else Icons.Filled.FiberManualRecord, if (recordingHere) "Stop track" else "Track") {
-                                if (recordingHere) {
-                                    if (!savingTrack) showStopTrack = true
-                                } else requestRecording()
-                            }
-                            ToolbarButton(Icons.Filled.Layers, "Layers", badge = session.shownFeatures.size) { showList = true }
-                        }
-                        }
                     }
+
                     }
                 }
             }
@@ -1378,10 +1177,7 @@ private fun MapContent(
             onContinueTrack = if (canContinue(f, recording)) ({ requestRecording(f) }) else null,
             trailByLayer = Trails.byLayer(f, layer),
             onTrail = if (f.type == FeatureType.LINE) ({ on -> session.setFeatureTrail(f.id, on) }) else null,
-            recentIcons = recentIcons,
-            onIconUsed = settings::iconUsed,
-            nameCounts = nameCounts,
-            onNameUsed = settings::nameUsed,
+            settings = settings,
             onNavigate = {
                 val to = f.points.first()
                 scope.launch {
@@ -1401,8 +1197,7 @@ private fun MapContent(
             onSave = session::upsert,
             onDelete = {
                 if (f.id == selectedId) selectedId = null
-                // Deleting the track being recorded ends its recording (see TrackRecorder.watch); Undo brings back what it had.
-                val text = if (f.id == recording.trackId) "\"${f.name}\" deleted and its recording stopped" else "\"${f.name}\" deleted"
+                val text = deletedMessage(f, recording)
                 session.delete(f.id)
                 scope.launch { if (replaceMessage(text, "Undo")) session.upsert(f) }
             },
@@ -1413,8 +1208,8 @@ private fun MapContent(
                 maps = remember(f.points, allMaps, layer?.global) {
                     trackMaps(f, if (layer?.global == true) allMaps else allMaps.filter { it.id == entry.id }, entry.id)
                 },
-                onPauseResume = ::pauseOrResume,
-                onStop = { if (!savingTrack) showStopTrack = true },
+                onPauseResume = { pauseOrResume() },
+                onStop = recordingControls::requestStop,
                 onVisible = { visible ->
                     if (!visible && f.id == selectedId) selectedId = null
                     session.setFeatureVisible(f.id, visible)
@@ -1511,18 +1306,11 @@ private fun MapContent(
         )
     }
 
-    if (showStopTrack) {
-        StopTrackDialog(
-            state = recording,
-            units = units,
-            name = session.library.global.value.features.find { it.id == recording.trackId }?.name.orEmpty(),
-            onStop = { name ->
-                showStopTrack = false
-                stopTrack(name)
-            },
-            onDismiss = { showStopTrack = false },
-        )
-    }
+    recordingControls.Dialogs(
+        recording = recording,
+        units = units,
+        trackName = session.library.global.value.features.find { it.id == recording.trackId }?.name.orEmpty(),
+    )
 
     switchingTo?.let { to ->
         SwitchTrackDialog(
@@ -1538,46 +1326,24 @@ private fun MapContent(
     }
 
     localizing?.let { layer ->
-        AlertDialog(
-            onDismissRequest = { localizing = null },
-            title = { Text("Show only on this map?") },
-            text = { Text("All of \"${layer.name}\" will move to this map, and stop showing on other maps and in Tracks.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    localizing = null
-                    scope.launch {
-                        if (session.setLayerGlobal(layer.id, false)) showMessage("\"${layer.name}\" now shows only on this map.")
-                    }
-                }) { Text("Move here") }
+        LocalizeLayerDialog(
+            layer = layer,
+            onConfirm = {
+                localizing = null
+                scope.launch {
+                    if (session.setLayerGlobal(layer.id, false)) showMessage("\"${layer.name}\" now shows only on this map.")
+                }
             },
-            dismissButton = { TextButton(onClick = { localizing = null }) { Text("Cancel") } },
-        )
-    }
-
-    resumingFar?.let { distance ->
-        ResumeGapDialog(
-            distance = distance,
-            units = units,
-            saveLabel = "Stop, start new",
-            onResume = { resumingFar = null; TrackRecorder.resume(context.applicationContext) },
-            onSave = { resumingFar = null; switchTrack(TrackSwitch(null)) },
-            onDismiss = { resumingFar = null },
+            onDismiss = { localizing = null },
         )
     }
 
     if (confirmingClose) {
-        AlertDialog(
-            onDismissRequest = { confirmingClose = false },
-            title = { Text("Add ${if (pendingCount == 1) "this trail" else "these $pendingCount trails"}?") },
-            text = { Text("You've drawn or selected trails that haven't been added yet.") },
-            // Three choices, wrapping onto more lines with large fonts.
-            confirmButton = {
-                FlowRow(horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = { confirmingClose = false }) { Text("Keep editing") }
-                    TextButton(onClick = { confirmingClose = false; discardTrails(); addingTrails = false }) { Text("Discard") }
-                    TextButton(onClick = { confirmingClose = false; confirmTrails(); addingTrails = false }) { Text("Add") }
-                }
-            },
+        UnaddedTrailsDialog(
+            count = pendingCount,
+            onKeepEditing = { confirmingClose = false },
+            onDiscard = { confirmingClose = false; draft = TrailDraft(); addingTrails = false },
+            onAdd = { confirmingClose = false; confirmTrails(); addingTrails = false },
         )
     }
 
@@ -1596,14 +1362,7 @@ private fun MapContent(
             defaultKml = !isTrack,
             onDownload = { name, kml, chosen ->
                 exportingFeature = null
-                scope.launch {
-                    val result = exportFeatures(context, name, chosen, layers, kml)
-                    when {
-                        result == null -> showMessage("Couldn't export \"${track.name}\". Storage may be full.")
-                        result.savedAs == null -> shareExport(context, result.export)
-                        replaceMessage("Saved ${result.savedAs} to Downloads", "Share", SnackbarDuration.Long) -> shareExport(context, result.export)
-                    }
-                }
+                export(name, chosen, layers, kml, "Couldn't export \"${track.name}\". Storage may be full.")
             },
             onDismiss = { exportingFeature = null },
         )
@@ -1615,15 +1374,8 @@ private fun MapContent(
         layers = session.layers,
         onDownload = { name, kml, chosen ->
             exporting = false
-            val layers = session.layers.toList()
-            scope.launch {
-                val result = exportFeatures(context, name, chosen, layers.filter { l -> chosen.any { it.layerId == l.id } }, kml)
-                when {
-                    result == null -> showMessage("Couldn't export the features. Storage may be full.")
-                    result.savedAs == null -> shareExport(context, result.export)
-                    replaceMessage("Saved ${result.savedAs} to Downloads", "Share", SnackbarDuration.Long) -> shareExport(context, result.export)
-                }
-            }
+            val layers = session.layers.filter { l -> chosen.any { it.layerId == l.id } }
+            export(name, chosen, layers, kml, "Couldn't export the features. Storage may be full.")
         },
         onDismiss = { exporting = false },
     )
@@ -1726,6 +1478,185 @@ private fun BasemapAttribution(source: BasemapSource, modifier: Modifier = Modif
                     ?: Modifier,
             )
             .padding(horizontal = 6.dp, vertical = 3.dp),
+    )
+}
+
+/** Seconds since [location] was fixed, re-checked every few seconds; null without one. */
+@Composable
+private fun rememberFixAge(location: Location?): Double? {
+    var clockNanos by remember { mutableLongStateOf(SystemClock.elapsedRealtimeNanos()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(5_000)
+            clockNanos = SystemClock.elapsedRealtimeNanos()
+        }
+    }
+    return location?.let { ((clockNanos - it.elapsedRealtimeNanos) / 1e9).coerceAtLeast(0.0) }
+}
+
+/** Fetches the background tiles in view, only while the map is on screen. */
+@Composable
+private fun BasemapRequests(basemap: BasemapTiles, source: BasemapSource, proj: MapProjection, viewport: MapViewport) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val density = LocalDensity.current
+    LaunchedEffect(proj, lifecycleOwner, source) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            try {
+                // Throttled, not debounced: compass turns or a long pan never pause long enough
+                // for a debounce, and a pinch mustn't queue every zoom level in between.
+                snapshotFlow { visibleTiles(proj, viewport, density.density, source.maxZoom).toSet() }.conflate().collect {
+                    basemap.request(source, it.toList())
+                    delay(80)
+                }
+            } finally {
+                basemap.cancelAll()
+            }
+        }
+    }
+}
+
+/** Reads a GPX, KML or KMZ file as a new layer, projected ready to draw. */
+private suspend fun readImport(context: Context, uri: Uri, session: MapSession): MapFeatures = withContext(Dispatchers.IO) {
+    val name = context.displayName(uri) ?: "Imported"
+    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readNBytes(MAX_IMPORT_BYTES + 1) }
+        ?: throw FeatureImportException("Couldn't open the file.")
+    if (bytes.size > MAX_IMPORT_BYTES) throw FeatureImportException("The file is too large to import.")
+    val palette = MapStyle.featureColors.filterKeys { it != "Black" }.values.toList()
+    val color = palette[(session.layers.count { it.kind != LayerKind.DEFAULT } + 3) % palette.size].toArgb()
+    // Projected off the main thread, so the first frame doesn't stall on long tracks.
+    FeatureImport.parse(name, bytes, color).also { data -> data.features.forEach { session.geometry?.shape(it) } }
+}
+
+private fun importedMessage(imported: MapFeatures, geo: GeoReference): String {
+    val outside = imported.features.count { f -> f.points.none { geo.contains(it) } }
+    val n = imported.features.size
+    val what = "$n ${if (n == 1) "feature" else "features"}"
+    return when (outside) {
+        0 -> "Imported $what into \"${imported.layers.first().name}\", hidden. Tick it in Layers to show it."
+        n -> "Imported $what, but none of them are on this map"
+        else -> "Imported $what ($outside outside this map), hidden. Tick it in Layers to show it."
+    }
+}
+
+/** Under the top bar: the navigation banner, the background map's credit and the compass. */
+@Composable
+private fun MapTopOverlay(
+    navTarget: NavTarget?,
+    me: LatLon?,
+    navArrowAngle: Float?,
+    units: Units,
+    locationOn: Boolean,
+    onStopNavigation: () -> Unit,
+    basemap: BasemapSource?,
+    showCredit: Boolean,
+    /** Null hides the compass. */
+    northAngle: Float?,
+    onNorthUp: () -> Unit,
+    modifier: Modifier,
+) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        navTarget?.let { NavigationBanner(target = it, me = me, arrowAngle = navArrowAngle, units = units, onStop = onStopNavigation, locationOn = locationOn) }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            AnimatedVisibility(visible = basemap != null && showCredit, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.weight(1f, fill = false)) {
+                BasemapAttribution(basemap ?: BasemapSource.OSM)
+            }
+            Spacer(Modifier.weight(1f))
+            if (northAngle != null) CompassButton(northAngle = northAngle, onClick = onNorthUp)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MapTopBar(title: String, onBack: () -> Unit, onSearch: (() -> Unit)?, onInfo: () -> Unit, menu: @Composable () -> Unit, modifier: Modifier) {
+    TopAppBar(
+        title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+        actions = {
+            if (onSearch != null) IconButton(onClick = onSearch) { Icon(Icons.Filled.Search, "Search or go to coordinates") }
+            IconButton(onClick = onInfo) { Icon(Icons.Filled.Info, "Map info") }
+            menu()
+        },
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)),
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun LocateButton(compass: Boolean, following: Boolean, onClick: () -> Unit) {
+    FloatingActionButton(
+        onClick = onClick,
+        containerColor = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.semantics {
+            stateDescription = when {
+                compass -> "Compass mode"
+                following -> "Following"
+                else -> "Not following"
+            }
+        },
+    ) {
+        Icon(
+            when {
+                compass -> Icons.Filled.Explore
+                following -> Icons.Filled.GpsFixed
+                else -> Icons.Filled.GpsNotFixed
+            },
+            when {
+                compass -> "Compass mode. Tap for north up."
+                following -> "Following you. Tap for compass mode."
+                else -> "My location"
+            },
+            tint = if (following || compass) MapStyle.locationDot else MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+@Composable
+private fun MainToolbar(
+    georeferenced: Boolean,
+    recordingHere: Boolean,
+    shownCount: Int,
+    onAdd: () -> Unit,
+    onNavigate: () -> Unit,
+    onTrack: () -> Unit,
+    onLayers: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+        ToolbarButton(Icons.Filled.Add, "Add", enabled = georeferenced, onClick = onAdd)
+        ToolbarButton(Icons.Filled.Route, "Navigate", enabled = georeferenced, onClick = onNavigate)
+        // Works on maps without location information too: the track is kept in Tracks.
+        ToolbarButton(if (recordingHere) Icons.Filled.Stop else Icons.Filled.FiberManualRecord, if (recordingHere) "Stop track" else "Track", onClick = onTrack)
+        ToolbarButton(Icons.Filled.Layers, "Layers", badge = shownCount, onClick = onLayers)
+    }
+}
+
+@Composable
+private fun LocalizeLayerDialog(layer: FeatureLayer, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Show only on this map?") },
+        text = { Text("All of \"${layer.name}\" will move to this map, and stop showing on other maps and in Tracks.") },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("Move here") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** Closing with trails drawn or picked but not added. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun UnaddedTrailsDialog(count: Int, onKeepEditing: () -> Unit, onDiscard: () -> Unit, onAdd: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onKeepEditing,
+        title = { Text("Add ${if (count == 1) "this trail" else "these $count trails"}?") },
+        text = { Text("You've drawn or selected trails that haven't been added yet.") },
+        // Wraps onto more lines with large fonts.
+        confirmButton = {
+            FlowRow(horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onKeepEditing) { Text("Keep editing") }
+                TextButton(onClick = onDiscard) { Text("Discard") }
+                TextButton(onClick = onAdd) { Text("Add") }
+            }
+        },
     )
 }
 
@@ -2042,8 +1973,8 @@ private fun ScaleBar(geo: GeoReference, viewport: MapViewport, units: Units) {
 private fun niceScaleLength(maxMeters: Double, units: Units): Pair<Double, String> {
     val unit = when {
         units == Units.METRIC -> 1.0
-        maxMeters < 1609.344 / 4 -> 0.3048 // feet
-        else -> 1609.344 // miles
+        maxMeters < Formats.METERS_PER_MILE / 4 -> Formats.METERS_PER_FOOT
+        else -> Formats.METERS_PER_MILE
     }
     val maxUnits = maxMeters / unit
     var nice = 1e-3
@@ -2054,7 +1985,7 @@ private fun niceScaleLength(maxMeters: Double, units: Units): Pair<Double, Strin
     val label = when {
         units == Units.METRIC && nice >= 1000 -> "${fmt(nice / 1000)} km"
         units == Units.METRIC -> "${fmt(nice)} m"
-        unit == 0.3048 -> "${fmt(nice)} ft"
+        unit == Formats.METERS_PER_FOOT -> "${fmt(nice)} ft"
         else -> "${fmt(nice)} mi"
     }
     return nice * unit to label

@@ -313,11 +313,6 @@ class MapLibrary(private val context: Context) {
     }
 
     private fun parseFeatures(text: String): MapFeatures {
-        // 0.1/0.2 stored a bare array of features.
-        if (text.trimStart().startsWith("[")) {
-            val arr = JSONArray(text)
-            return MapFeatures(features = List(arr.length()) { featureFromJson(arr.getJSONObject(it)) })
-        }
         val o = JSONObject(text)
         val layers = o.getJSONArray("layers")
         val list = o.getJSONArray("features")
@@ -344,7 +339,7 @@ class MapLibrary(private val context: Context) {
     /** False if it couldn't be written (e.g. storage full); the in-memory copy is kept, and the next save writes it all. */
     private fun writeFeatures(file: File, data: MapFeatures): Boolean = try {
         val json = JSONObject()
-            // The default layer isn't saved: it's added on load (an older version would read it as an ordinary layer).
+            // The default layer isn't saved: it's added on load.
             .put("layers", JSONArray().apply { data.layers.filter { it.kind != LayerKind.DEFAULT }.forEach { put(layerToJson(it)) } })
             .put("features", JSONArray().apply { data.features.forEach { put(featureToJson(it)) } })
             .apply { if (data.hiddenGlobal.isNotEmpty()) put("hiddenGlobal", JSONArray(data.hiddenGlobal.toList())) }
@@ -497,14 +492,14 @@ class MapLibrary(private val context: Context) {
             points = List(pts.length()) { i -> pts.getJSONArray(i).let { LatLon(it.getDouble(0), it.getDouble(1)) } },
             color = o.getInt("color"),
             createdAt = createdAt,
-            // Saved with no layer before maps had a default layer: it's in that one now.
+            // Up to 0.9.15, drawn features were saved with a null layer: they're in the default layer.
             layerId = o.optStringOrNull("layerId") ?: FeatureLayer.DEFAULT_ID,
             track = o.optJSONObject("track")?.let(::trackFromJson),
             visible = o.optBoolean("visible", true),
             group = o.optStringOrNull("folder"),
             trail = o.optBoolean("trail", false),
             icon = o.optStringOrNull("icon"),
-            // Points saved before they had a time mark when they were added.
+            // Points saved by 0.9.12 and before have their time only as when they were added.
             time = if (o.has("time")) o.getLong("time") else if (type == FeatureType.POINT) createdAt else null,
             opacity = if (o.has("opacity")) o.getDouble("opacity").toFloat() else null,
         )

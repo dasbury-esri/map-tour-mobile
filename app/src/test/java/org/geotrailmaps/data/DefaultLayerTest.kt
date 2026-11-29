@@ -21,9 +21,6 @@ class DefaultLayerTest {
         assertEquals(FeatureLayer.DEFAULT_ID, data.layers.first().id)
         // Only once.
         assertEquals(data, data.withDefaultLayer())
-        // A row with its id saved by an older version doesn't make a second one.
-        val stray = MapFeatures(layers = listOf(imported.copy(id = FeatureLayer.DEFAULT_ID), imported)).withDefaultLayer()
-        assertEquals(listOf(LayerKind.DEFAULT, LayerKind.IMPORTED), stray.layers.map { it.kind })
     }
 
     @Test

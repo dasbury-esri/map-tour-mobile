@@ -29,10 +29,7 @@ class Settings(context: Context) {
     /** Every background map that can be chosen: the built-in ones, then the user's own. */
     val basemaps: StateFlow<List<BasemapSource>> = _basemaps
 
-    // Before 0.5 this was an on/off switch for OpenStreetMap ("basemap"). Before 0.9.2 it was the
-    // background chosen last on any map, so that choice carries over as the default.
-    private var defaultBasemapId = prefs.getString("basemapSource", null)
-        ?: if (prefs.getBoolean("basemap", true)) BasemapSource.OSM.id else NO_BASEMAP
+    private var defaultBasemapId = prefs.getString("basemapSource", null) ?: BasemapSource.OSM.id
     private val _defaultBasemap = MutableStateFlow(_basemaps.value.firstOrNull { it.id == defaultBasemapId })
     /**
      * The background map set in Settings (null = none): what a map gets the first time it's

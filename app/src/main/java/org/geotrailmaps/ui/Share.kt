@@ -97,6 +97,19 @@ private fun saveToDownloads(context: Context, export: ExportedFile): String? {
     }.getOrNull() ?: export.file.name
 }
 
+/**
+ * Exports, then shares it, or, if it was saved to Downloads, shares it only when [offerShare]
+ * (given what to tell the user) says to. False if it couldn't be written.
+ */
+suspend fun exportAndShare(
+    context: Context, name: String, features: List<Feature>, layers: List<FeatureLayer>, kml: Boolean,
+    offerShare: suspend (String) -> Boolean,
+): Boolean {
+    val result = exportFeatures(context, name, features, layers, kml) ?: return false
+    if (result.savedAs == null || offerShare("Saved ${result.savedAs} to Downloads")) shareExport(context, result.export)
+    return true
+}
+
 /** Opens the share sheet for [export]. */
 fun shareExport(context: Context, export: ExportedFile) {
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", export.file)

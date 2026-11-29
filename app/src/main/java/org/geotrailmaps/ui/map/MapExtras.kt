@@ -199,23 +199,23 @@ fun resumeGap(state: TrackRecorder.State, fix: Location?): Double? {
     return Geodesy.distance(end, LatLon(fix.latitude, fix.longitude)).takeIf { it > RESUME_GAP_M }
 }
 
-/** Resuming far from where the track was paused: carry on with a gap, or save it ([saveLabel]). */
+/** Resuming far from where the track was paused: carry on with a gap, or stop it and start a new one. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ResumeGapDialog(distance: Double, units: Units, saveLabel: String, onResume: () -> Unit, onSave: () -> Unit, onDismiss: () -> Unit) {
+fun ResumeGapDialog(distance: Double, units: Units, onResume: () -> Unit, onStartNew: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Resume this track?") },
         text = {
             Text(
                 "You're ${Formats.distance(distance, units)} from where it was paused. Resuming carries on the same " +
-                    "track, without a line or distance for the gap. Or stop it here.",
+                    "track, without a line or distance for the gap. Or stop it and start a new one here.",
             )
         },
         confirmButton = {
             FlowRow(horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onDismiss) { Text("Cancel") }
-                TextButton(onClick = onSave) { Text(saveLabel) }
+                TextButton(onClick = onStartNew) { Text("Stop, start new") }
                 TextButton(onClick = onResume) { Text("Resume") }
             }
         },

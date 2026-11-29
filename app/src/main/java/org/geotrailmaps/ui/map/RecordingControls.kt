@@ -1,0 +1,159 @@
+package org.geotrailmaps.ui.map
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import org.geotrailmaps.data.Feature
+import org.geotrailmaps.data.Units
+import org.geotrailmaps.track.TrackRecorder
+
+/** Recording controls shared by the map and Tracks screens, with the dialogs they open. */
+@Stable
+class RecordingControls(
+    private val context: Context,
+    private val lifecycle: Lifecycle,
+    private val scope: CoroutineScope,
+    private val notificationPermission: ActivityResultLauncher<String>,
+    private val showMessage: State<(String, SnackbarDuration) -> Unit>,
+    private val requestLocationPermission: State<() -> Unit>,
+) {
+    private val app get() = context.applicationContext
+
+    private var saving by mutableStateOf(false)
+    private var showStop by mutableStateOf(false)
+    /** Resume pressed this far (m) from where the track was paused. */
+    private var resumingFar by mutableStateOf<Double?>(null)
+
+    // Approximate location is too coarse for a track.
+    fun hasPreciseLocation() = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private fun show(text: String, duration: SnackbarDuration = SnackbarDuration.Short) = showMessage.value(text, duration)
+
+    fun askForPreciseLocation() {
+        show("Recording a track needs precise location. Allow it, then try again.")
+        requestLocationPermission.value()
+    }
+
+    /**
+     * Starts recording (onto [from], if given) and tells the user [started], warning if device
+     * location is off; false if it couldn't start, and the user is told why.
+     */
+    fun begin(from: Feature? = null, started: String = "Recording a track.", duration: SnackbarDuration = SnackbarDuration.Short): Boolean {
+        // Android refuses the location service from the background.
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return false
+        if (!hasPreciseLocation()) {
+            askForPreciseLocation()
+            return false
+        }
+        // The recording notification needs this; recording works without it, just silently.
+        if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (!TrackRecorder.start(app, from)) {
+            show("Still saving the last track. Try again in a moment.")
+            return false
+        }
+        if (context.getSystemService(LocationManager::class.java).isLocationEnabled) show(started, duration)
+        else show("$started Device location is off: turn it on to record points.", SnackbarDuration.Long)
+        return true
+    }
+
+    fun pauseOrResume(recording: TrackRecorder.State, location: Location?) {
+        when {
+            recording.status == TrackRecorder.Status.RECORDING -> scope.launch { TrackRecorder.pause(app) }
+            !hasPreciseLocation() -> askForPreciseLocation()
+            else -> resumeGap(recording, location)?.let { resumingFar = it } ?: TrackRecorder.resume(app)
+        }
+    }
+
+    /** Asks for the track's name, then stops it. */
+    fun requestStop() {
+        if (!saving) showStop = true
+    }
+
+    fun stop(name: String? = null) = whileSaving { TrackRecorder.stop(app, name)?.message?.let { show(it) } }
+
+    /** Runs [next] unless the stop failed: the track is then back, paused. */
+    fun stopThen(next: () -> Unit) = whileSaving {
+        if (TrackRecorder.stop(app) !is TrackRecorder.Stopped.SaveFailed) next()
+    }
+
+    private fun whileSaving(block: suspend () -> Unit) {
+        if (saving) return
+        saving = true
+        scope.launch {
+            try {
+                block()
+            } finally {
+                saving = false
+            }
+        }
+    }
+
+    /** The stop dialog, and the one for resuming far from where the track was paused. */
+    @Composable
+    fun Dialogs(recording: TrackRecorder.State, units: Units, trackName: String) {
+        // Stopped from elsewhere, e.g. the notification: nothing is left to ask about.
+        LaunchedEffect(recording.status) {
+            if (recording.status == TrackRecorder.Status.IDLE) {
+                showStop = false
+                resumingFar = null
+            }
+        }
+        if (showStop) {
+            StopTrackDialog(
+                state = recording,
+                units = units,
+                name = trackName,
+                onStop = { name ->
+                    showStop = false
+                    stop(name)
+                },
+                onDismiss = { showStop = false },
+            )
+        }
+        resumingFar?.let { distance ->
+            ResumeGapDialog(
+                distance = distance,
+                units = units,
+                onResume = { resumingFar = null; TrackRecorder.resume(app) },
+                onStartNew = { resumingFar = null; stopThen { begin() } },
+                onDismiss = { resumingFar = null },
+            )
+        }
+    }
+}
+
+@Composable
+fun rememberRecordingControls(showMessage: (String, SnackbarDuration) -> Unit, onRequestLocationPermission: () -> Unit): RecordingControls {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val scope = rememberCoroutineScope()
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val currentShowMessage = rememberUpdatedState(showMessage)
+    val currentRequestLocation = rememberUpdatedState(onRequestLocationPermission)
+    return remember(context, lifecycle, scope) {
+        RecordingControls(context, lifecycle, scope, notificationPermission, currentShowMessage, currentRequestLocation)
+    }
+}

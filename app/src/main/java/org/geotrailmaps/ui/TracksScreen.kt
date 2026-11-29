@@ -1,7 +1,5 @@
 package org.geotrailmaps.ui
 
-import android.Manifest
-import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -51,9 +49,7 @@ import org.geotrailmaps.data.Units
 import org.geotrailmaps.track.TrackRecorder
 import android.location.Location
 import org.geotrailmaps.ui.map.RecordingBar
-import org.geotrailmaps.ui.map.ResumeGapDialog
-import org.geotrailmaps.ui.map.resumeGap
-import org.geotrailmaps.ui.map.StopTrackDialog
+import org.geotrailmaps.ui.map.rememberRecordingControls
 import org.geotrailmaps.ui.map.FeatureEditSheet
 import org.geotrailmaps.ui.map.SwitchTrackDialog
 import org.geotrailmaps.ui.map.FeatureIcon
@@ -63,8 +59,6 @@ import org.geotrailmaps.ui.map.summary
 import org.geotrailmaps.data.Settings
 import org.geotrailmaps.data.FeatureType
 import org.geotrailmaps.data.Trails
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
@@ -79,8 +73,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.alpha
 import org.geotrailmaps.ui.map.countText
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import org.geotrailmaps.ui.map.deletedMessage
 import java.text.DateFormat
 import java.util.Date
 
@@ -97,6 +90,7 @@ fun TracksScreen(
     settings: Settings,
     maps: List<MapEntry>,
     location: Location?,
+    onRequestLocationPermission: () -> Unit,
     /** Opens map (first) zoomed to track (second). */
     onShowTrackOn: (String, String) -> Unit,
     onBack: () -> Unit,
@@ -105,29 +99,16 @@ fun TracksScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    val lifecycleOwner = LocalLifecycleOwner.current
     val global by library.global.collectAsState()
     val recording by TrackRecorder.state.collectAsState()
     val units by settings.units.collectAsState()
     val format by settings.coordinateFormat.collectAsState()
-    val recentIcons by settings.recentIcons.collectAsState()
-    val nameCounts by settings.nameCounts.collectAsState()
-    var showStop by remember { mutableStateOf(false) }
     /** Continue pressed while another track is recording or paused: confirmed, as that one stops. */
     var switchingTo by remember { mutableStateOf<Feature?>(null) }
-    // The recording notification needs this; recording works without it, just silently.
-    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    /** Resume pressed this far (m) from where the track was paused: asked first. */
-    var resumingFar by remember { mutableStateOf<Double?>(null) }
-    // Stopped from the notification meanwhile: there's nothing left to stop.
+    // Stopped from the notification.
     LaunchedEffect(recording.status) {
-        if (recording.status == TrackRecorder.Status.IDLE) {
-            showStop = false
-            resumingFar = null
-            switchingTo = null
-        }
+        if (recording.status == TrackRecorder.Status.IDLE) switchingTo = null
     }
-    var saving by remember { mutableStateOf(false) }
     var editingId by remember { mutableStateOf<String?>(null) }
     var renaming by remember { mutableStateOf<Feature?>(null) }
     var exportingTrack by remember { mutableStateOf<String?>(null) }
@@ -142,57 +123,23 @@ fun TracksScreen(
     }
     val byLayer = remember(features) { features.groupBy { it.layerId }.mapValues { (_, v) -> v.sortedByDescending { it.createdAt } } }
 
-    fun show(text: String) = scope.launch {
+    fun show(text: String, duration: SnackbarDuration = SnackbarDuration.Short) = scope.launch {
         snackbar.currentSnackbarData?.dismiss()
-        snackbar.showSnackbar(text)
+        snackbar.showSnackbar(text, duration = duration)
     }
 
     fun setVisible(f: Feature, visible: Boolean) = library.updateGlobal { d -> d.withFeature(f.id) { it.copy(visible = visible) } }
 
-    fun hasPreciseLocation() = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-    fun askForPreciseLocation() = show("Recording a track needs precise location. Allow it in Android's settings for this app.")
-
-    fun pauseOrResume() {
-        if (recording.status == TrackRecorder.Status.RECORDING) {
-            scope.launch {
-                TrackRecorder.awaitPendingFixes()
-                TrackRecorder.pause(context.applicationContext)
-            }
-        } else if (!hasPreciseLocation()) {
-            askForPreciseLocation()
-        } else {
-            resumeGap(recording, location)?.let { resumingFar = it } ?: TrackRecorder.resume(context.applicationContext)
-        }
-    }
+    val controls = rememberRecordingControls(showMessage = { text, duration -> show(text, duration) }, onRequestLocationPermission = onRequestLocationPermission)
+    fun pauseOrResume() = controls.pauseOrResume(recording, location)
 
     /** Records more onto [f], as from its sheet on a map. Tracks here are all on every map already. */
     fun continueTrack(f: Feature) {
-        // Gone to the background while the last track saved: Android refuses the location service from there.
-        if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
-        if (!hasPreciseLocation()) return run { askForPreciseLocation() }
-        if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-        if (!TrackRecorder.start(context.applicationContext, f)) return run { show("Still saving the last track. Try again in a moment.") }
-        show("Continuing \"${f.name}\".")
+        controls.begin(from = f, started = "Continuing \"${f.name}\".")
     }
 
     fun requestContinue(f: Feature) {
         if (recording.status != TrackRecorder.Status.IDLE) switchingTo = f else continueTrack(f)
-    }
-
-    fun stop(name: String?) {
-        if (saving) return
-        saving = true
-        scope.launch {
-            try {
-                TrackRecorder.awaitPendingFixes()
-                val saved = TrackRecorder.stop(context.applicationContext, name)
-                show(if (saved == null) "Nothing was recorded, so the track was removed." else "Stopped \"${saved.name}\".")
-            } finally {
-                saving = false
-            }
-        }
     }
 
     Scaffold(
@@ -211,7 +158,7 @@ fun TracksScreen(
                         state = recording,
                         units = units,
                         onPauseResume = ::pauseOrResume,
-                        onStop = { if (!saving) showStop = true },
+                        onStop = controls::requestStop,
                         onOpen = { editingId = recording.trackId },
                     )
                     HorizontalDivider()
@@ -274,10 +221,7 @@ fun TracksScreen(
             onContinueTrack = if (canContinue(f, recording)) ({ requestContinue(f) }) else null,
             trailByLayer = Trails.byLayer(f, layer),
             onTrail = if (f.type == FeatureType.LINE) ({ on -> library.updateGlobal { d -> d.withFeature(f.id) { it.copy(trail = on) } } }) else null,
-            recentIcons = recentIcons,
-            onIconUsed = settings::iconUsed,
-            nameCounts = nameCounts,
-            onNameUsed = settings::nameUsed,
+            settings = settings,
             // Only what the sheet changes: a track's points are the recorder's while it records.
             onSave = { e ->
                 library.updateGlobal { d ->
@@ -289,8 +233,7 @@ fun TracksScreen(
             onDelete = {
                 // With the points so far, for the track being recorded.
                 val removed = f
-                // Deleting the track being recorded ends its recording (see TrackRecorder.watch).
-                val text = if (f.id == recording.trackId) "\"${f.name}\" deleted and its recording stopped" else "\"${f.name}\" deleted"
+                val text = deletedMessage(f, recording)
                 library.updateGlobal { it.removeFeature(f.id) }
                 scope.launch {
                     snackbar.currentSnackbarData?.dismiss()
@@ -304,7 +247,7 @@ fun TracksScreen(
                 f, layer, recording,
                 maps = remember(f.points, maps) { trackMaps(f, maps, null) },
                 onPauseResume = ::pauseOrResume,
-                onStop = { if (!saving) showStop = true },
+                onStop = controls::requestStop,
                 onVisible = { setVisible(f, it) },
                 onDownload = { exportingTrack = f.id },
                 onOpenMap = { m -> onShowTrackOn(m.id, f.id) },
@@ -318,46 +261,17 @@ fun TracksScreen(
             continuing = to.name,
             onConfirm = {
                 switchingTo = null
-                if (!saving) {
-                    saving = true
-                    scope.launch {
-                        try {
-                            if (TrackRecorder.stopAndWait(context.applicationContext)) {
-                                global.features.find { it.id == to.id }?.let(::continueTrack)
-                            }
-                        } finally {
-                            saving = false
-                        }
-                    }
-                }
+                controls.stopThen { library.global.value.features.find { it.id == to.id }?.let(::continueTrack) }
             },
             onDismiss = { switchingTo = null },
         )
     }
 
-    resumingFar?.let { distance ->
-        ResumeGapDialog(
-            distance = distance,
-            units = units,
-            saveLabel = "Stop",
-            onResume = { resumingFar = null; TrackRecorder.resume(context.applicationContext) },
-            onSave = { resumingFar = null; stop(null) },
-            onDismiss = { resumingFar = null },
-        )
-    }
-
-    if (showStop) {
-        StopTrackDialog(
-            state = recording,
-            units = units,
-            name = global.features.find { it.id == recording.trackId }?.name.orEmpty(),
-            onStop = { name ->
-                showStop = false
-                stop(name)
-            },
-            onDismiss = { showStop = false },
-        )
-    }
+    controls.Dialogs(
+        recording = recording,
+        units = units,
+        trackName = global.features.find { it.id == recording.trackId }?.name.orEmpty(),
+    )
 
     renaming?.let { f ->
         RenameDialog(
@@ -387,17 +301,11 @@ fun TracksScreen(
             onDownload = { name, kml, chosen ->
                 exportingTrack = null
                 scope.launch {
-                    val result = exportFeatures(context, name, chosen, listOf(layer), kml)
-                    when {
-                        result == null -> show("Couldn't export \"${track.name}\". Storage may be full.")
-                        result.savedAs == null -> shareExport(context, result.export)
-                        else -> {
-                            snackbar.currentSnackbarData?.dismiss()
-                            if (snackbar.showSnackbar("Saved ${result.savedAs} to Downloads", "Share", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
-                                shareExport(context, result.export)
-                            }
-                        }
+                    val written = exportAndShare(context, name, chosen, listOf(layer), kml) { text ->
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(text, "Share", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed
                     }
+                    if (!written) show("Couldn't export \"${track.name}\". Storage may be full.")
                 }
             },
             onDismiss = { exportingTrack = null },

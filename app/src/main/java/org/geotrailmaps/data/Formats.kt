@@ -25,6 +25,9 @@ enum class TrackAccuracy(val maxMeters: Float?) {
 enum class MapSort(val label: String) { NAME("Name"), DISTANCE("Distance from you"), RECENT("Recently added") }
 
 object Formats {
+    const val METERS_PER_MILE = 1609.344
+    const val METERS_PER_FOOT = 0.3048
+
     private fun f(pattern: String, vararg args: Any) = String.format(Locale.US, pattern, *args)
 
     fun coordinate(p: LatLon, format: CoordinateFormat): String = when (format) {
@@ -68,9 +71,9 @@ object Formats {
             else -> f("%.0f km", meters / 1000)
         }
         Units.IMPERIAL -> {
-            val miles = meters / 1609.344
+            val miles = meters / METERS_PER_MILE
             when {
-                miles < 0.1 -> f("%.0f ft", meters / 0.3048)
+                miles < 0.1 -> f("%.0f ft", meters / METERS_PER_FOOT)
                 miles < 100 -> f("%.2f mi", miles)
                 else -> f("%.0f mi", miles)
             }
