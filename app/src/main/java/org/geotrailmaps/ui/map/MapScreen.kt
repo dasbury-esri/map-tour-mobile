@@ -110,6 +110,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.unit.IntSize
+import org.geotrailmaps.data.coverage
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -156,7 +160,6 @@ import org.geotrailmaps.data.FeatureImportException
 import org.geotrailmaps.data.FeatureLayer
 import org.geotrailmaps.data.LayerKind
 import org.geotrailmaps.data.Trails
-import org.geotrailmaps.data.TrackData
 import org.geotrailmaps.data.displayName
 import org.geotrailmaps.data.FeatureType
 import org.geotrailmaps.data.CoordinateParser
@@ -196,6 +199,11 @@ fun MapScreen(
     hasLocationPermission: Boolean,
     onRequestLocationPermission: () -> Unit,
     onBack: () -> Unit,
+    /** Opens map (first) zoomed to track (second), from a track's list of maps. */
+    onShowTrackOn: (String, String) -> Unit = { m, _ -> onOpenMap(m) },
+    /** A feature to zoom to once the map is open; [onFocused] when done. */
+    focusFeatureId: String? = null,
+    onFocused: () -> Unit = {},
 ) {
     val context = LocalContext.current
     // Opening a large PDF can take a while, so do it off the main thread.
@@ -222,7 +230,7 @@ fun MapScreen(
             onBack()
         }
         // Its own state for each map: nothing picked, measured or drawn carries over to the next.
-        else -> key(session) { MapContent(session, settings, tracker, basemap, allMaps, onOpenMap, hasLocationPermission, onRequestLocationPermission, onBack) }
+        else -> key(session) { MapContent(session, settings, tracker, basemap, allMaps, onOpenMap, hasLocationPermission, onRequestLocationPermission, onBack, onShowTrackOn, focusFeatureId, onFocused) }
     }
 }
 
@@ -238,8 +246,12 @@ private fun MapContent(
     hasLocationPermission: Boolean,
     onRequestLocationPermission: () -> Unit,
     onBack: () -> Unit,
+    onShowTrackOn: (String, String) -> Unit,
+    focusFeatureId: String?,
+    onFocused: () -> Unit,
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -294,8 +306,8 @@ private fun MapContent(
     var searchPoint by remember { mutableStateOf<LatLon?>(null) }
     val recording by TrackRecorder.state.collectAsState()
     var showStopTrack by remember { mutableStateOf(false) }
-    /** Track pressed while a track paused on another map is unfinished: save or discard it first. */
-    var askingUnfinished by remember { mutableStateOf(false) }
+    /** Track or Continue pressed while another track is recording or paused: confirmed, as that one stops. */
+    var switchingTo by remember { mutableStateOf<TrackSwitch?>(null) }
     /** Resume pressed this far (m) from where the track was paused: asked first. */
     var resumingFar by remember { mutableStateOf<Double?>(null) }
     /** A save waiting for the last batched fixes: Stop/Save mustn't run twice. */
@@ -305,29 +317,37 @@ private fun MapContent(
             // A paused track keeps its controls on maps it recorded on, even with no points there.
             TrackRecorder.Status.RECORDING -> TrackRecorder.recordedOn += entry.id
             TrackRecorder.Status.IDLE -> {
-                showStopTrack = false; askingUnfinished = false; resumingFar = null // stopped from the notification
-                // Saved, discarded or stopped elsewhere: the live line's shape isn't a feature, so pruning misses it.
-                session.geometry?.forget(RECORDING_ID)
+                showStopTrack = false; switchingTo = null; resumingFar = null // stopped from the notification
             }
             TrackRecorder.Status.PAUSED -> {}
         }
     }
-    val recordingFeature = remember(recording.points) {
+    // The points so far, to tell whether a paused track is on this map.
+    val liveLine = remember(recording.points, recording.segmentStarts) {
         Feature(
-            id = RECORDING_ID, type = FeatureType.LINE, name = "", points = recording.points, color = MapStyle.recordingTrack.toArgb(),
-            track = TrackData(recording.times, recording.elevations, segmentStarts = recording.segmentStarts),
+            type = FeatureType.LINE, name = "", points = recording.points, color = 0,
+            track = recording.trackData(),
         )
     }
 
     /**
      * Recording shows on every map while it runs, but a paused track only on maps it's on:
-     * elsewhere it stays out of the way until Track is pressed (see [askingUnfinished]).
+     * elsewhere it's just a saved track, drawn where it overlaps.
      */
     val recordingHere = recording.status == TrackRecorder.Status.RECORDING ||
-        recording.status == TrackRecorder.Status.PAUSED && (entry.id in TrackRecorder.recordedOn || remember(recordingFeature) {
+        recording.status == TrackRecorder.Status.PAUSED && (entry.id in TrackRecorder.recordedOn || remember(liveLine) {
             // By segment, so a map between two (e.g. under a flight) doesn't count.
-            overlaps(recordingFeature, session.coverage)
+            overlaps(liveLine, session.coverage)
         })
+    // The track being recorded is listed and drawn here with its points so far (see [MapSession.liveTrack]).
+    val liveTrack = recording.trackId?.takeIf { recordingHere }?.let { id ->
+        // Keyed on the whole state, so its time is current once paused too (the sheet saves it).
+        remember(id, recording) {
+            LiveTrack(id, recording.points, recording.trackData())
+        }
+    }
+    SideEffect { session.liveTrack = liveTrack }
+
     /** A global layer about to come back to this map only: confirmed first, as other maps lose it. */
     var localizing by remember { mutableStateOf<FeatureLayer?>(null) }
     /** Navigate: tapping points to measure the way between them, along trails or straight. */
@@ -391,6 +411,8 @@ private fun MapContent(
     var selectedId by remember { mutableStateOf<String?>(null) }
     /** Open in the editor sheet. */
     var editingId by remember { mutableStateOf<String?>(null) }
+    /** A feature whose Download was pressed, in its sheet or its row in Layers. */
+    var exportingFeature by remember { mutableStateOf<String?>(null) }
     var showList by remember { mutableStateOf(false) }
     // Shown once each time the background map comes on screen (map opened or switched on);
     // if it's switched on from the Features sheet, wait until the sheet closes.
@@ -414,8 +436,7 @@ private fun MapContent(
 
     LaunchedEffect(session) { session.renderBase() }
     LaunchedEffect(session) { session.followGlobal() }
-    // The live line keeps its shape, so only new points are projected (it's forgotten once recording stops).
-    LaunchedEffect(session) { session.pruneGeometry(keep = setOf(RECORDING_ID)) }
+    LaunchedEffect(session) { session.pruneGeometry() }
     LaunchedEffect(session) { session.renderTiles() }
     // Built ahead once the map shows, so measuring along trails is ready when it's first used.
     LaunchedEffect(session, session.trailLines) {
@@ -428,7 +449,6 @@ private fun MapContent(
             .collect { session.requestTiles() }
     }
     if (basemapSource != null && proj != null) {
-        val lifecycleOwner = LocalLifecycleOwner.current
         LaunchedEffect(proj, lifecycleOwner, basemapSource) {
             // Only while visible: stopping the app or closing the map drops queued downloads and retries.
             lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -518,6 +538,9 @@ private fun MapContent(
 
     /** Starts recording (onto [from], if given); false if it couldn't, and the user is told why. */
     fun beginRecording(from: Feature? = null): Boolean {
+        // Gone to the background while a layer moved or the last track saved: Android refuses the
+        // location service from there, so leave it to be tapped again.
+        if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return false
         if (!hasPreciseLocation()) {
             askForPreciseLocation()
             return false
@@ -545,41 +568,69 @@ private fun MapContent(
         editingId = id
     }
 
-    /** Saves the recording (see [TrackRecorder.stop]) and opens it, if it's on this map. */
-    fun saveTrack() {
-        val saved = TrackRecorder.stop(context.applicationContext)
-        if (saved == null) return run { showMessage("The track was too short to save.") }
-        if (!overlaps(saved, session.coverage)) return run { showMessage("Saved \"${saved.name}\" in Tracks.") }
-        saved.layerId?.let { session.setLayerVisible(it, true) }
-        openEditor(saved.id)
+    fun pauseOrResume() {
+        if (recording.status == TrackRecorder.Status.RECORDING) {
+            // Let fixes batched while the screen was off arrive first.
+            scope.launch {
+                TrackRecorder.awaitPendingFixes()
+                TrackRecorder.pause(context.applicationContext)
+            }
+        }
+        else if (!hasPreciseLocation()) askForPreciseLocation()
+        else resumeGap(recording, location)?.let { resumingFar = it } ?: TrackRecorder.resume(context.applicationContext)
+    }
+
+    /** Ends the recording (see [TrackRecorder.stop]); the track stays where it is, in Tracks. */
+    fun stopTrack(name: String?) {
+        if (savingTrack) return
+        savingTrack = true
+        scope.launch {
+            try {
+                TrackRecorder.awaitPendingFixes()
+                val saved = TrackRecorder.stop(context.applicationContext, name)
+                showMessage(if (saved == null) "Nothing was recorded, so the track was removed." else "Stopped \"${saved.name}\".")
+            } finally {
+                savingTrack = false
+            }
+        }
     }
 
     /** Records more onto [f]. Its layer becomes global if it isn't, since recordings are saved there. */
     fun continueTrack(f: Feature) {
         val layer = session.layers.find { it.id == f.layerId } ?: return
-        if (!beginRecording(from = f)) return
-        if (layer.global) return run { showMessage("Continuing \"${f.name}\". Stop saves it into the same track.") }
+        if (layer.global) return run { if (beginRecording(from = f)) showMessage("Continuing \"${f.name}\".") }
+        if (!hasPreciseLocation()) return askForPreciseLocation()
+        // The layer moves first, so the track is recorded into where it will stay. If it can't
+        // move (the library says why), nothing starts.
         scope.launch {
-            // If the layer can't move (the library says why), Stop saves a new track in Tracks instead.
-            if (session.setLayerGlobal(layer.id, true)) {
+            if (!session.setLayerGlobal(layer.id, true)) return@launch
+            val moved = session.library.global.value.features.find { it.id == f.id } ?: return@launch
+            // Another track started while the layer moved: ask before stopping it.
+            if (TrackRecorder.state.value.status != TrackRecorder.Status.IDLE) return@launch run { switchingTo = TrackSwitch(moved) }
+            if (beginRecording(from = moved)) {
                 showMessage("Continuing \"${f.name}\". \"${layer.name}\" now shows on every map it covers, so the track can keep growing.", SnackbarDuration.Long)
             }
         }
     }
 
-    /** Saves the paused track, then starts a new one here. */
-    fun saveAndRecordNew() {
+    /** Starts a new track, or continues [from]; while another is recording or paused, asks first. */
+    fun requestRecording(from: Feature? = null) {
+        when {
+            recording.status != TrackRecorder.Status.IDLE -> switchingTo = TrackSwitch(from)
+            from == null -> startRecording()
+            else -> continueTrack(from)
+        }
+    }
+
+    /** Stops the current track (it's kept), then starts or continues as [to] says. */
+    fun switchTrack(to: TrackSwitch) {
         if (savingTrack) return
         savingTrack = true
         scope.launch {
             try {
-                val saved = TrackRecorder.stop(context.applicationContext)
-                TrackRecorder.awaitSaved()
-                // A failed save comes back paused (the recorder says so): don't replace it.
-                if (TrackRecorder.state.value.status == TrackRecorder.Status.IDLE) {
-                    startRecording()
-                    if (saved != null) showMessage("Saved \"${saved.name}\" in Tracks. Recording a new track.")
-                }
+                if (!TrackRecorder.stopAndWait(context.applicationContext)) return@launch
+                val from = to.continuing?.let { f -> session.features.find { it.id == f.id } }
+                if (from == null) startRecording() else continueTrack(from)
             } finally {
                 savingTrack = false
             }
@@ -667,8 +718,10 @@ private fun MapContent(
     }
 
     /** Zooms to fit [list] (or centres on a single placemark). */
-    fun showFeatures(list: List<Feature>) {
+    fun showFeatures(features: List<Feature>) {
         val g = session.geometry ?: return
+        // A track that has just started has no points to show yet.
+        val list = features.filter { it.points.isNotEmpty() }
         if (list.isEmpty()) return
         stopAutoMove()
         val shapes = list.map { g.shape(it) }
@@ -680,6 +733,15 @@ private fun MapContent(
         session.reveal(f)
         showFeatures(listOf(f))
         selectedId = f.id
+    }
+
+    // Opened to show a feature (a track, from its list of maps): once the view has its size.
+    LaunchedEffect(focusFeatureId) {
+        val id = focusFeatureId ?: return@LaunchedEffect
+        snapshotFlow { viewport.size }.first { it != IntSize.Zero }
+        withFrameNanos {}
+        session.features.find { it.id == id }?.let(::showFeature)
+        onFocused()
     }
 
     fun discardTrails() {
@@ -925,8 +987,7 @@ private fun MapContent(
                     } else {
                         // The highlight outlives the feature's sheet, so you can look at it
                         // on the map; this tap only clears it, the next hides the controls.
-                        // (A track being continued isn't drawn, the live line replaces it.)
-                        val highlighted = selectedId != null && selectedId != recording.continuingId
+                        val highlighted = selectedId != null
                         selectedId = null
                         searchPoint = null
                         if (highlighted) return@MapView
@@ -949,13 +1010,10 @@ private fun MapContent(
             seeThrough = if (basemapSource != null && proj != null) session.seeThrough else 0f,
         ) {
             if (proj != null) {
-                // While a saved track is being continued, the live line (which includes it) replaces it.
-                val shown = recording.continuingId?.let { id -> session.shownFeatures.filter { it.id != id } } ?: session.shownFeatures
-                // The live track is drawn like any other line, so a long one doesn't hide the map.
-                val lines = if (recording.points.size >= 2) shown + recordingFeature else shown
+                val shown = session.shownFeatures
                 val mid = viewport.toScreen(viewport.center)
                 val metersPerDp = Geodesy.distance(proj.toLatLon(mid), proj.toLatLon(mid + Offset(100f, 0f))) / 100 * this.density
-                drawShapes(lines, selectedId, session.geometry!!, viewport, quietLineWidthDp(metersPerDp))
+                drawShapes(shown, selectedId, session.geometry!!, viewport, quietLineWidthDp(metersPerDp))
                 if (addingTrails) {
                     if (trailMode == TrailMode.PICK) mapLines?.let { drawPickableLines(it, usedLines, pickSelection.toSet(), viewport) }
                     drawTrails(session.trailFeatures, session.geometry, viewport)
@@ -1148,18 +1206,9 @@ private fun MapContent(
                         RecordingBar(
                             state = recording,
                             units = units,
-                            onPauseResume = {
-                                if (recording.status == TrackRecorder.Status.RECORDING) {
-                                    // Let fixes batched while the screen was off arrive first.
-                                    scope.launch {
-                                        TrackRecorder.awaitPendingFixes()
-                                        TrackRecorder.pause(context.applicationContext)
-                                    }
-                                }
-                                else if (!hasPreciseLocation()) askForPreciseLocation()
-                                else resumeGap(recording, location)?.let { resumingFar = it } ?: TrackRecorder.resume(context.applicationContext)
-                            },
+                            onPauseResume = ::pauseOrResume,
                             onStop = { if (!savingTrack) showStopTrack = true },
+                            onOpen = { recording.trackId?.let(::openEditor) },
                         )
                     }
                     // Every mode fits the same fixed height, so the panel never resizes.
@@ -1301,11 +1350,9 @@ private fun MapContent(
                             }
                             // Works on maps without location information too: the track is kept in Tracks.
                             ToolbarButton(if (recordingHere) Icons.Filled.Stop else Icons.Filled.FiberManualRecord, if (recordingHere) "Stop track" else "Track") {
-                                when {
-                                    recordingHere -> if (!savingTrack) showStopTrack = true
-                                    recording.status == TrackRecorder.Status.IDLE -> startRecording()
-                                    else -> askingUnfinished = true
-                                }
+                                if (recordingHere) {
+                                    if (!savingTrack) showStopTrack = true
+                                } else requestRecording()
                             }
                             ToolbarButton(Icons.Filled.Layers, "Layers", badge = session.shownFeatures.size) { showList = true }
                         }
@@ -1320,16 +1367,15 @@ private fun MapContent(
     }
 
     session.features.find { it.id == editingId }?.let { f ->
+        val layer = session.layers.find { it.id == f.layerId }
         FeatureEditSheet(
             feature = f,
             units = units,
             format = format,
-            layerName = session.layers.find { it.id == f.layerId }?.name,
+            layerName = layer?.name,
             // Tracks (recorded, or imported with times) can be extended by recording more.
-            onContinueTrack = if (f.type == FeatureType.LINE && f.layerId != null && recording.status == TrackRecorder.Status.IDLE &&
-                (f.track != null || session.layers.find { it.id == f.layerId }?.kind == LayerKind.TRACKS)
-            ) ({ continueTrack(f) }) else null,
-            trailByLayer = Trails.byLayer(f, session.layers.find { it.id == f.layerId }),
+            onContinueTrack = if (canContinue(f, layer, recording)) ({ requestRecording(f) }) else null,
+            trailByLayer = Trails.byLayer(f, layer),
             onTrail = if (f.type == FeatureType.LINE) ({ on -> session.setFeatureTrail(f.id, on) }) else null,
             recentIcons = recentIcons,
             onIconUsed = settings::iconUsed,
@@ -1354,10 +1400,28 @@ private fun MapContent(
             onSave = session::upsert,
             onDelete = {
                 if (f.id == selectedId) selectedId = null
+                // Deleting the track being recorded ends its recording (see TrackRecorder.watch); Undo brings back what it had.
+                val text = if (f.id == recording.trackId) "\"${f.name}\" deleted and its recording stopped" else "\"${f.name}\" deleted"
                 session.delete(f.id)
-                scope.launch { if (replaceMessage("\"${f.name}\" deleted", "Undo")) session.upsert(f) }
+                scope.launch { if (replaceMessage(text, "Undo")) session.upsert(f) }
             },
             onDismiss = { editingId = null }, // stays highlighted until the next tap on the map
+            track = trackSheetFor(
+                f, layer, recording,
+                // A track in a layer kept with this map isn't on any other.
+                maps = remember(f.points, allMaps, layer?.global) {
+                    trackMaps(f, if (layer?.global == true) allMaps else allMaps.filter { it.id == entry.id }, entry.id)
+                },
+                onPauseResume = ::pauseOrResume,
+                onStop = { if (!savingTrack) showStopTrack = true },
+                onVisible = { visible ->
+                    if (!visible && f.id == selectedId) selectedId = null
+                    session.setFeatureVisible(f.id, visible)
+                },
+                onDownload = { exportingFeature = f.id },
+                onOpenMap = { m -> if (m.here) showFeature(f) else onShowTrackOn(m.id, f.id) },
+                layerHiddenHere = layer?.visible == false,
+            ),
         )
     }
 
@@ -1395,6 +1459,7 @@ private fun MapContent(
                     session.reveal(f) // so the edited feature is visible afterwards
                     openEditor(f.id)
                 },
+                onDownload = { f -> exportingFeature = f.id },
                 onDelete = { f ->
                     if (f.id == editingId) editingId = null
                     if (f.id == selectedId) selectedId = null
@@ -1414,7 +1479,7 @@ private fun MapContent(
                 onLayerTrails = { layer, on, folders -> session.setLayerTrails(layer.id, on, folders) },
                 onLayerGlobal = { layer, on ->
                     val global = session.library.global.value
-                    val recordingInto = global.features.find { it.id == recording.continuingId }?.layerId == layer.id
+                    val recordingInto = global.features.find { it.id == recording.trackId }?.layerId == layer.id
                     when {
                         // It would vanish from this map's list, so it couldn't be changed back here.
                         on && session.features.none { it.layerId == layer.id && overlaps(it, session.coverage) } ->
@@ -1440,6 +1505,8 @@ private fun MapContent(
                 },
             ),
             onDismiss = { showList = false },
+            recordingId = recording.trackId,
+            recordingNow = recording.status == TrackRecorder.Status.RECORDING,
         )
     }
 
@@ -1447,26 +1514,21 @@ private fun MapContent(
         StopTrackDialog(
             state = recording,
             units = units,
-            onSave = {
+            name = session.library.global.value.features.find { it.id == recording.trackId }?.name.orEmpty(),
+            onStop = { name ->
                 showStopTrack = false
-                if (!savingTrack) {
-                    savingTrack = true
-                    scope.launch {
-                        try {
-                            TrackRecorder.awaitPendingFixes()
-                            saveTrack()
-                        } finally {
-                            savingTrack = false
-                        }
-                    }
-                }
-            },
-            onDiscard = {
-                showStopTrack = false
-                TrackRecorder.discard(context.applicationContext)
-                showMessage("Track discarded.")
+                stopTrack(name)
             },
             onDismiss = { showStopTrack = false },
+        )
+    }
+
+    switchingTo?.let { to ->
+        SwitchTrackDialog(
+            current = session.library.global.value.features.find { it.id == recording.trackId }?.name ?: "The current track",
+            continuing = to.continuing?.name,
+            onConfirm = { switchingTo = null; switchTrack(to) },
+            onDismiss = { switchingTo = null },
         )
     }
 
@@ -1495,38 +1557,10 @@ private fun MapContent(
         ResumeGapDialog(
             distance = distance,
             units = units,
-            saveLabel = "Save, record new",
+            saveLabel = "Stop, start new",
             onResume = { resumingFar = null; TrackRecorder.resume(context.applicationContext) },
-            onSave = { resumingFar = null; saveAndRecordNew() },
+            onSave = { resumingFar = null; switchTrack(TrackSwitch(null)) },
             onDismiss = { resumingFar = null },
-        )
-    }
-
-    if (askingUnfinished) {
-        AlertDialog(
-            onDismissRequest = { askingUnfinished = false },
-            title = { Text("Unfinished track") },
-            text = {
-                Text(
-                    "A track (${Formats.distance(recording.distance, units)}) was paused " +
-                        DateUtils.getRelativeTimeSpanString(recording.pausedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS) +
-                        ". Save or discard it to start a new one here. To carry on with it instead, resume it in Tracks.",
-                )
-            },
-            confirmButton = {
-                FlowRow(horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = { askingUnfinished = false }) { Text("Cancel") }
-                    TextButton(onClick = {
-                        askingUnfinished = false
-                        TrackRecorder.discard(context.applicationContext)
-                        startRecording()
-                    }) { Text("Discard, record new") }
-                    TextButton(onClick = {
-                        askingUnfinished = false
-                        saveAndRecordNew()
-                    }) { Text("Save, record new") }
-                }
-            },
         )
     }
 
@@ -1547,6 +1581,33 @@ private fun MapContent(
     }
 
     if (showInfo) MapInfoDialog(entry, myLatLon, format, units, basemapSource) { showInfo = false }
+    // Looked up each time, so a track that changes while the dialog is open is exported as it is then.
+    exportingFeature?.let { id ->
+        val track = session.features.firstOrNull { it.id == id } ?: return@let
+        val layers = session.layers.filter { it.id == track.layerId }
+        val isTrack = isTrack(track, layers.firstOrNull())
+        ExportDialog(
+            defaultName = track.name,
+            features = listOf(track),
+            layers = layers,
+            title = if (isTrack) "Download track" else "Download feature",
+            // GPX suits a track; KML keeps a placemark's icon and an area's shape.
+            defaultKml = !isTrack,
+            onDownload = { name, kml, chosen ->
+                exportingFeature = null
+                scope.launch {
+                    val result = exportFeatures(context, name, chosen, layers, kml)
+                    when {
+                        result == null -> showMessage("Couldn't export \"${track.name}\". Storage may be full.")
+                        result.savedAs == null -> shareExport(context, result.export)
+                        replaceMessage("Saved ${result.savedAs} to Downloads", "Share", SnackbarDuration.Long) -> shareExport(context, result.export)
+                    }
+                }
+            },
+            onDismiss = { exportingFeature = null },
+        )
+    }
+
     if (exporting) ExportDialog(
         defaultName = entry.name,
         features = session.features,
@@ -2050,7 +2111,14 @@ private val IMPORT_TYPES = arrayOf(
     "*/*",
 )
 
-private const val RECORDING_ID = "__recording"
+/** What to record once the current track is stopped: a new track, or more of [continuing]. */
+private class TrackSwitch(val continuing: Feature?)
+
+/** The maps [f] crosses, [hereId] first, then the rest by name with archived ones last. */
+internal fun trackMaps(f: Feature, maps: List<MapEntry>, hereId: String?): List<TrackMap> =
+    maps.filter { m -> m.coverage()?.let { overlaps(f, it) } == true }
+        .sortedWith(compareBy<MapEntry>({ it.id != hereId }, { it.archived }, { it.name.lowercase() }))
+        .map { TrackMap(it.id, it.name, here = it.id == hereId, archived = it.archived) }
 private const val STALE_FIX_SECONDS = 30
 
 /** Height of the bottom panel's content in every mode (toolbar, adding, navigating, search). */

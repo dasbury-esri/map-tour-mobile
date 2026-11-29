@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -150,6 +151,8 @@ private fun AppRoot(app: App, incoming: MutableStateFlow<Uri?>) {
     }
 
     var openMapId by rememberSaveable { mutableStateOf<String?>(null) }
+    /** A map and a feature to zoom to once that map opens (a track opened from its list of maps). */
+    var focus by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showTracks by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -231,6 +234,7 @@ private fun AppRoot(app: App, incoming: MutableStateFlow<Uri?>) {
         val uri = pending ?: return@LaunchedEffect
         incoming.value = null
         openMapId = null
+        focus = null
         showSettings = false
         showTracks = false
         import(listOf(uri))
@@ -246,13 +250,14 @@ private fun AppRoot(app: App, incoming: MutableStateFlow<Uri?>) {
         showSettings -> SettingsScreen(app.settings, onBack = { showSettings = false })
         showTracks -> TracksScreen(
             library = app.library,
+            settings = app.settings,
             maps = maps,
-            units = units,
             location = location,
-            onOpenMap = { showTracks = false; openMapId = it },
+            onShowTrackOn = { map, track -> showTracks = false; focus = map to track; openMapId = map },
             onBack = { showTracks = false },
         )
-        openEntry != null -> MapScreen(
+        // Keyed, so the map being left isn't shown while the next one opens.
+        openEntry != null -> key(openEntry.id) { MapScreen(
             entry = openEntry,
             library = app.library,
             settings = app.settings,
@@ -262,8 +267,13 @@ private fun AppRoot(app: App, incoming: MutableStateFlow<Uri?>) {
             onOpenMap = { openMapId = it },
             hasLocationPermission = hasLocationPermission,
             onRequestLocationPermission = requestLocationPermission,
-            onBack = { openMapId = null },
-        )
+            // A track to show that never got there is dropped with the map.
+            onBack = { focus = null; openMapId = null },
+            onShowTrackOn = { map, track -> focus = map to track; openMapId = map },
+            // Only for the map it was meant for, should another open first (e.g. a shared PDF).
+            focusFeatureId = focus?.takeIf { it.first == openEntry.id }?.second,
+            onFocused = { focus = null },
+        ) }
         else -> MapListScreen(
             maps = maps,
             thumbnail = app.library::thumbnailFile,

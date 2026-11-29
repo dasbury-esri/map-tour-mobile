@@ -27,10 +27,6 @@ class FeatureGeometry(private val geo: GeoReference) {
 
     private val shapes = ConcurrentHashMap<String, Shape>()
 
-    fun forget(id: String) {
-        shapes.remove(id)
-    }
-
     /** Drops the shapes of features not in [ids] (deleted, or moved off this map). */
     fun retain(ids: Set<String>) {
         shapes.keys.retainAll(ids)

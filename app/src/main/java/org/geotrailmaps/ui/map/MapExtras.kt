@@ -1,6 +1,8 @@
 package org.geotrailmaps.ui.map
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,6 +32,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
@@ -128,7 +134,14 @@ fun DrawScope.drawSearchMarker(p: LatLon, proj: MapProjection) {
 
 /** Compact row in the bottom panel while a track records or is paused. */
 @Composable
-fun RecordingBar(state: TrackRecorder.State, units: Units, onPauseResume: () -> Unit, onStop: () -> Unit) {
+fun RecordingBar(
+    state: TrackRecorder.State,
+    units: Units,
+    onPauseResume: () -> Unit,
+    onStop: () -> Unit,
+    /** Opens the track's sheet when the bar's text is tapped; null for none. */
+    onOpen: (() -> Unit)? = null,
+) {
     val recording = state.status == TrackRecorder.Status.RECORDING
     // Ticks only this row, not the whole map screen.
     val now by produceState(System.currentTimeMillis(), recording) {
@@ -146,7 +159,11 @@ fun RecordingBar(state: TrackRecorder.State, units: Units, onPauseResume: () -> 
             Icons.Filled.FiberManualRecord, null, Modifier.size(14.dp),
             tint = if (recording) MapStyle.recordingTrack else MaterialTheme.colorScheme.outline,
         )
-        Column(Modifier.weight(1f)) {
+        Column(
+            Modifier.weight(1f).heightIn(min = 48.dp)
+                .then(if (onOpen != null) Modifier.clickable(onClickLabel = "Open track", onClick = onOpen) else Modifier),
+            verticalArrangement = Arrangement.Center,
+        ) {
             // Announced when it changes between recording and paused.
             Text(
                 if (recording) "Recording" else "Paused",
@@ -192,7 +209,7 @@ fun ResumeGapDialog(distance: Double, units: Units, saveLabel: String, onResume:
         text = {
             Text(
                 "You're ${Formats.distance(distance, units)} from where it was paused. Resuming carries on the same " +
-                    "track, without a line or distance for the gap. Or save it as it is.",
+                    "track, without a line or distance for the gap. Or stop it here.",
             )
         },
         confirmButton = {
@@ -206,28 +223,49 @@ fun ResumeGapDialog(distance: Double, units: Units, saveLabel: String, onResume:
 }
 
 @Composable
-fun StopTrackDialog(state: TrackRecorder.State, units: Units, onSave: () -> Unit, onDiscard: () -> Unit, onDismiss: () -> Unit) {
+fun StopTrackDialog(
+    state: TrackRecorder.State,
+    units: Units,
+    /** The track's name now; offered to change for a new track, which may still have its default name. */
+    name: String,
+    onStop: (name: String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var newName by remember(name) { mutableStateOf(name) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Stop recording?") },
         text = {
-            Text(
-                if (state.points.size < 2) {
-                    "Too short to save yet. Keep recording, or discard it."
-                } else {
-                    "${Formats.distance(state.distance, units)} in ${Formats.duration(state.elapsedMillis())}. " +
-                        "Save it in Tracks, or discard it."
-                },
-            )
-        },
-        // Save stands alone; Discard sits with "Keep recording", away from it.
-        confirmButton = { if (state.points.size >= 2) Button(onClick = onSave) { Text("Save") } },
-        dismissButton = {
-            Row {
-                TextButton(onClick = onDiscard, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Discard") }
-                TextButton(onClick = onDismiss) { Text("Keep recording") }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    when {
+                        state.points.size < 2 && state.isNew -> "No points recorded yet, so stopping removes this track."
+                        else -> "${Formats.distance(state.distance, units)} in ${Formats.duration(state.elapsedMillis())}. " +
+                            "It stays in Tracks, and you can carry on with it later."
+                    },
+                )
+                if (state.isNew && state.points.size >= 2) {
+                    OutlinedTextField(newName, { newName = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
             }
         },
+        confirmButton = { Button(onClick = { onStop(newName.takeIf { state.isNew && it.trim() != name }) }) { Text(if (state.isNew && state.points.size < 2) "Stop and remove" else "Stop") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Keep recording") } },
+    )
+}
+
+/**
+ * Starting a new track, or continuing [continuing], while [current] is recording or paused:
+ * that one is stopped first (it's already saved).
+ */
+@Composable
+fun SwitchTrackDialog(current: String, continuing: String?, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (continuing == null) "Start a new track?" else "Continue \"$continuing\"?") },
+        text = { Text("\"$current\" is still being recorded. It will be stopped and kept in Tracks.") },
+        confirmButton = { Button(onClick = onConfirm) { Text(if (continuing == null) "Stop and start" else "Stop and continue") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 

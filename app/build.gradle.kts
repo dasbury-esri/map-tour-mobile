@@ -29,8 +29,8 @@ android {
         applicationId = "org.geotrailmaps"
         minSdk = 33
         targetSdk = 37
-        versionCode = 31
-        versionName = "0.9.14"
+        versionCode = 32
+        versionName = "0.9.15"
     }
 
     signingConfigs {

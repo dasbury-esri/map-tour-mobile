@@ -27,6 +27,7 @@ import java.util.Locale
 import org.geotrailmaps.geo.Geodesy
 import org.geotrailmaps.geo.LatLon
 import java.io.File
+import java.util.UUID
 
 /**
  * Records a GPS track. Lives for the whole process so recording carries on while you switch
@@ -34,9 +35,10 @@ import java.io.File
  * and every pause/resume is appended to a file, so an unfinished track survives the app
  * being killed and comes back paused.
  *
- * Tracks belong to no map: [stop] saves them in the global "Recorded tracks" layer (or back
- * into the track continued), which every map they overlap shows. So recording works the
- * same from any map, the list, or the notification.
+ * Tracks belong to no map. A new track is added to the global "Recorded tracks" layer as soon as
+ * it starts (or records into the track continued), so it's listed, edited, hidden and deleted
+ * like any other track while it records. Its points are written into it every so often, on
+ * pause, and on [stop]. So recording works the same from any map, the list, or the notification.
  */
 object TrackRecorder {
     enum class Status { IDLE, RECORDING, PAUSED }
@@ -49,8 +51,10 @@ object TrackRecorder {
         val elevations: List<Double?> = emptyList(),
         /** Indices of points that begin a new segment, as [org.geotrailmaps.data.TrackData.segmentStarts]. */
         val segmentStarts: List<Int> = emptyList(),
-        /** Set when continuing a saved track (in a global layer): Stop updates that feature. */
-        val continuingId: String? = null,
+        /** The saved track this records into: added when it started, or the one continued. */
+        val trackId: String? = null,
+        /** Added by this recording (not continued), so Stop offers to name it, and drops it if it's empty. */
+        val isNew: Boolean = false,
         val distance: Double = 0.0,
         val ascent: Double = 0.0,
         val startedAt: Long = 0,
@@ -63,6 +67,9 @@ object TrackRecorder {
     ) {
         fun elapsedMillis(now: Long = System.currentTimeMillis()) =
             pastMillis + if (status == Status.RECORDING) (now - resumedAt).coerceAtLeast(0) else 0
+
+        /** The track data of the points so far, as the stored track will have it. */
+        fun trackData() = TrackData(times, elevations, elapsedMillis(), ascent, segmentStarts)
     }
 
     private val _state = MutableStateFlow(State())
@@ -80,6 +87,16 @@ object TrackRecorder {
      * it's where the track left off, so travel while not recording isn't counted or drawn.
      */
     private var gap = false
+    /**
+     * Whether the track has been in the global layers since this recording started: once it
+     * has, its going means it was deleted, and the recording stops. Not assumed from a recovered
+     * log, whose track may never have been written ([watch] sets it once the track is there).
+     */
+    private var stored = false
+    /** Points in the stored track, and when it was last written. */
+    private var flushedPoints = 0
+    private var flushedAt = 0L
+    private var watching = false
 
     /**
      * Call once at startup; restores an unfinished track as paused. [library] is only needed
@@ -96,7 +113,11 @@ object TrackRecorder {
         if (text.isNotEmpty() && !text.endsWith("\n")) runCatching { f.appendText("\n") }
         runCatching { replay(text.lines()) }
         recovered = _state.value.status != Status.IDLE
-        if (recovered) PausedNotification.show(context.applicationContext)
+        if (recovered) {
+            PausedNotification.show(context.applicationContext)
+            // After startup, so the library isn't loaded before the first screen needs it.
+            cleanupScope.launch { watch(context.applicationContext) }
+        }
     }
 
     /**
@@ -117,8 +138,9 @@ object TrackRecorder {
     }
 
     /**
-     * Starts a new track, or continues [from] (a saved track in a global layer) where it ended.
-     * False (and nothing starts) while the previous track is still being saved.
+     * Starts a new track (added to Recorded tracks now), or continues [from] (a saved track in a
+     * global layer) where it ended. False (and nothing starts) while the previous track is still
+     * being saved.
      */
     fun start(context: Context, from: Feature? = null): Boolean {
         if (saving.value) return false
@@ -127,8 +149,9 @@ object TrackRecorder {
         generation++
         recordedOn.clear()
         gap = from != null
-        var s = State(status = Status.RECORDING, startedAt = now, resumedAt = now, continuingId = from?.id)
-        val log = StringBuilder("START,$now,${from?.id ?: ""}\n")
+        val id = from?.id ?: UUID.randomUUID().toString()
+        var s = State(status = Status.RECORDING, startedAt = now, resumedAt = now, trackId = id, isNew = from == null)
+        val log = StringBuilder("START,$now,$id,${if (from == null) "new" else ""}\n")
         if (from != null) {
             // Carry the saved track over, so distance and time continue from it.
             val past = from.track?.resumeMillis ?: 0L
@@ -148,11 +171,85 @@ object TrackRecorder {
                 log.append("P,${p.lat},${p.lon},${s.elevations[i] ?: ""},${s.times[i] ?: ""}\n") }
             log.append("RESUME,$now\n")
         }
+        // A continued track is in the global layers already (its layer moves first).
+        stored = from == null || library.value.global.value.features.any { it.id == id }
+        if (from == null) addTrack(s, id)
+        flushedPoints = s.points.size
+        flushedAt = now
         _state.value = s
         file?.writeText(log.toString())
         PausedNotification.cancel(context)
         startService(context)
+        watch(context.applicationContext)
         return true
+    }
+
+    private fun tracksLayer(g: org.geotrailmaps.data.MapFeatures) = g.layers.find { it.kind == LayerKind.TRACKS }
+        ?: FeatureLayer(name = "Recorded tracks", color = MapStyle.recordingTrack.toArgb(), kind = LayerKind.TRACKS)
+
+    private fun defaultName(startedAt: Long) = "Track " + SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(Date(startedAt))
+
+    /** Adds a new track holding [s] so far to Recorded tracks (and that layer, if it isn't there yet). */
+    private fun addTrack(s: State, id: String, name: String? = null): Pair<Feature, Deferred<Boolean>> {
+        val store = library.value
+        val layer = tracksLayer(store.global.value)
+        val f = Feature(
+            id = id, type = FeatureType.LINE, name = name ?: defaultName(s.startedAt), points = s.points, color = layer.color,
+            createdAt = s.startedAt, layerId = layer.id, track = s.trackData(),
+        )
+        val job = store.updateGlobal(notify = false) { d ->
+            d.copy(layers = if (d.layers.any { it.id == layer.id }) d.layers else listOf(layer) + d.layers, features = d.features + f)
+        }
+        return f to job
+    }
+
+    /**
+     * Writes the points so far into the stored track. A track in a layer that hasn't moved to the
+     * global layers yet waits; a new one that isn't there (recovered from a log whose track was never
+     * written, or from an older log) has its track added now. Main thread only.
+     */
+    private fun flush() {
+        val s = _state.value
+        if (s.status == Status.IDLE) return
+        val store = library.value
+        val g = store.global.value
+        val id = s.trackId
+        if (id == null || !stored && s.isNew && g.features.none { it.id == id }) {
+            // Recovered, and its track never reached the global layers (or the log is older than
+            // tracks being added at Start): add it now.
+            val newId = id ?: UUID.randomUUID().toString()
+            addTrack(s, newId)
+            if (id == null) append("LINK,$newId")
+            _state.value = s.copy(trackId = newId)
+            stored = true
+        } else if (g.features.any { it.id == id }) {
+            store.updateGlobal(notify = false) { d -> d.withFeature(id) { it.copy(points = s.points, track = s.trackData()) } }
+        } else {
+            return // not global yet, or deleted (then [watch] stops the recording)
+        }
+        flushedPoints = s.points.size
+        flushedAt = System.currentTimeMillis()
+    }
+
+    /**
+     * Follows the global layers for the rest of the process: the track being recorded is
+     * marked stored once it's there, and the recording ends (without saving) if it's deleted.
+     */
+    private fun watch(app: Context) {
+        if (watching) return
+        watching = true
+        cleanupScope.launch {
+            library.value.global.collect { g ->
+                val s = _state.value
+                if (s.status == Status.IDLE || saving.value) return@collect
+                when {
+                    s.trackId != null && g.features.any { it.id == s.trackId } -> stored = true
+                    stored -> discard(app)
+                    // Recovered, and its track never reached the global layers: add it now.
+                    s.isNew -> flush()
+                }
+            }
+        }
     }
 
     fun pause(context: Context) {
@@ -163,6 +260,7 @@ object TrackRecorder {
         append("PAUSE,$now")
         stopService(context)
         PausedNotification.show(context)
+        flush()
     }
 
     fun resume(context: Context) {
@@ -194,38 +292,45 @@ object TrackRecorder {
     }
 
     /**
-     * Ends the recording and saves it: into the track it continued, if that still exists,
-     * else as a new track in the global "Recorded tracks" layer. Returns the saved track, or
-     * null if it was too short to save (and is discarded). Main thread only.
+     * Ends the recording and writes the last of it into its track, named [name] if given.
+     * Returns the track, or null if it had too few points to keep: then a new track is removed
+     * (a continued one stays as it was). If the track has gone from the global layers (a layer
+     * that never became global), it's saved as a new track in Recorded tracks. Main thread only.
      */
-    fun stop(context: Context): Feature? {
+    fun stop(context: Context, name: String? = null): Feature? {
         // Already stopped (e.g. a second tap): don't touch the log of the save in progress.
         if (_state.value.status == Status.IDLE) return null
         val track = finish(context)
+        val store = library.value
+        val g = store.global.value
+        val existing = track.trackId?.let { id -> g.features.find { it.id == id } }
         if (track.points.size < 2) {
+            if (track.isNew && existing != null) store.updateGlobal { it.removeFeature(existing.id) }
             clearLog()
             return null
         }
-        val data = TrackData(track.times, track.elevations, track.elapsedMillis(), track.ascent, track.segmentStarts)
-        val store = library.value
-        val g = store.global.value
-        val continued = g.features.find { it.id == track.continuingId }
-        val layer = g.layers.find { it.kind == LayerKind.TRACKS }
-            ?: FeatureLayer(name = "Recorded tracks", color = MapStyle.recordingTrack.toArgb(), kind = LayerKind.TRACKS)
-        val saved = continued?.copy(points = track.points, track = data, visible = true) ?: Feature(
-            type = FeatureType.LINE,
-            name = "Track " + SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(Date(track.startedAt)),
-            points = track.points,
-            color = layer.color,
-            layerId = layer.id,
-            track = data,
-        )
-        val job = store.updateGlobal(notify = false) { d ->
-            if (continued != null) d.withFeature(saved.id) { saved }
-            else d.copy(layers = if (d.layers.any { it.id == layer.id }) d.layers else listOf(layer) + d.layers, features = d.features + saved)
+        val newName = name?.trim()?.takeIf { it.isNotEmpty() }
+        val (saved, job) = if (existing != null) {
+            val f = existing.copy(points = track.points, track = track.trackData(), name = newName ?: existing.name)
+            f to store.updateGlobal(notify = false) { d -> d.withFeature(f.id) { f } }
+        } else {
+            // Under its own id if it was new, so a retry after a crash can't add it twice.
+            addTrack(track, track.trackId?.takeIf { track.isNew } ?: UUID.randomUUID().toString(), newName)
         }
         clearLogAfter(job, context, track, saved.id)
         return saved
+    }
+
+    /**
+     * Stops the current track (it's kept) once batched fixes are in, and waits for it to be
+     * written. True when nothing is recording any more; false if the save failed, which brings
+     * the track back paused (and says so), so nothing should replace it.
+     */
+    suspend fun stopAndWait(context: Context): Boolean {
+        awaitPendingFixes()
+        stop(context)
+        awaitSaved()
+        return _state.value.status == Status.IDLE
     }
 
     /** Ends the recording without saving it, and deletes its recovery log. */
@@ -255,7 +360,8 @@ object TrackRecorder {
             val ok = try { saved.await() } finally { saving.value = false }
             if (gen != generation || _state.value.status != Status.IDLE) return@launch
             if (ok) return@launch clearLog()
-            _state.value = track.copy(status = Status.PAUSED, continuingId = featureId, pausedAt = System.currentTimeMillis())
+            _state.value = track.copy(status = Status.PAUSED, trackId = featureId, pausedAt = System.currentTimeMillis())
+            stored = true
             gap = true
             // The log is kept for recovery; point it at the feature too.
             append("LINK,$featureId")
@@ -301,6 +407,7 @@ object TrackRecorder {
         )
         if (newSegment) append("SEG")
         append("P,${p.lat},${p.lon},${alt ?: ""},${location.time}")
+        if (_state.value.points.size - flushedPoints >= FLUSH_POINTS || System.currentTimeMillis() - flushedAt >= FLUSH_MS) flush()
     }
 
     /** Ascent with a 3 m dead band, so altitude noise doesn't add up. */
@@ -334,7 +441,7 @@ object TrackRecorder {
                     points.clear(); times.clear(); elevations.clear(); segmentStarts.clear()
                     s = State(
                         status = Status.RECORDING, startedAt = it, resumedAt = it,
-                        continuingId = v.getOrNull(2)?.ifEmpty { null },
+                        trackId = v.getOrNull(2)?.ifEmpty { null }, isNew = v.getOrNull(3) == "new" || v.getOrNull(2).isNullOrEmpty(),
                     )
                 }
                 "BASE" -> {
@@ -348,7 +455,7 @@ object TrackRecorder {
                     altitudeRef = null
                 }
                 "SEG" -> newSegment = true
-                "LINK" -> s = s.copy(continuingId = v[1].ifEmpty { null })
+                "LINK" -> s = s.copy(trackId = v[1].ifEmpty { null })
                 "P" -> {
                     val p = LatLon(v[1].toDouble(), v[2].toDouble())
                     val alt = v[3].toDoubleOrNull()
@@ -393,4 +500,7 @@ object TrackRecorder {
     }
 
     private const val MIN_SPACING_M = 5.0
+    /** The stored track is brought up to date after this many new points, or this long. */
+    private const val FLUSH_POINTS = 50
+    private const val FLUSH_MS = 60_000L
 }

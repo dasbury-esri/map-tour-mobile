@@ -1,5 +1,21 @@
 package org.geotrailmaps.ui.map
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.text.font.FontWeight
+import kotlinx.coroutines.delay
+import java.text.DateFormat
+import java.util.Date
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -19,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -78,6 +95,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -94,6 +112,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -116,6 +135,7 @@ import org.geotrailmaps.geo.LatLon
 import org.geotrailmaps.ui.ConfirmDeleteDialog
 import org.geotrailmaps.ui.RenameDialog
 import org.geotrailmaps.ui.theme.MapStyle
+import org.geotrailmaps.track.TrackRecorder
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -152,8 +172,151 @@ fun copyCoordinates(context: Context, p: LatLon) {
         .setPrimaryClip(ClipData.newPlainText("Coordinates", String.format(Locale.US, "%.6f, %.6f", p.lat, p.lon)))
 }
 
+/**
+ * What the feature sheet adds for a track: a saved one (recorded or imported), or the one being
+ * recorded, so every track is looked at and changed in the same place.
+ */
+class TrackSheet(
+    val distance: Double,
+    /** Moving time at `now` (ticks while [recording]); null if unknown. */
+    val elapsed: (now: Long) -> Long?,
+    val ascent: Double?,
+    val startedAt: Long?,
+    /** For the track being recorded: true while recording, false while paused. Null for a saved track. */
+    val recording: Boolean?,
+    val onPauseResume: () -> Unit,
+    val onStop: () -> Unit,
+    /** Draw it on the map or not. */
+    val onVisible: (Boolean) -> Unit,
+    /** Save it as a file. */
+    val onDownload: () -> Unit,
+    /** The maps it crosses, to view it on. */
+    val maps: List<TrackMap>,
+    /** Opens it on one of [maps] (zoomed to it). */
+    val onOpenMap: (TrackMap) -> Unit,
+    /** Shown on but its layer is hidden on the map this was opened from: it isn't drawn there. */
+    val layerHiddenHere: Boolean,
+)
+
+/** Whether [f] (in [layer]) is a track: a line with times, or one in the recorded tracks. */
+fun isTrack(f: Feature, layer: FeatureLayer?) = f.type == FeatureType.LINE && (f.track != null || layer?.kind == LayerKind.TRACKS)
+
+/** Whether more can be recorded onto [f]: a track in a layer, and not the one being recorded. */
+fun canContinue(f: Feature, layer: FeatureLayer?, recording: TrackRecorder.State) =
+    isTrack(f, layer) && f.layerId != null && f.id != recording.trackId
+
+/**
+ * The track part of [f]'s sheet, or null if it isn't a track. Built here for the map and the
+ * Tracks screen alike, so a track's sheet is the same wherever it's opened; only what depends
+ * on being on a map ([maps] marked "This map", [layerHiddenHere]) differs.
+ */
+fun trackSheetFor(
+    f: Feature,
+    layer: FeatureLayer?,
+    recording: TrackRecorder.State,
+    maps: List<TrackMap>,
+    onPauseResume: () -> Unit,
+    onStop: () -> Unit,
+    onVisible: (Boolean) -> Unit,
+    onDownload: () -> Unit,
+    onOpenMap: (TrackMap) -> Unit,
+    layerHiddenHere: Boolean = false,
+): TrackSheet? {
+    if (!isTrack(f, layer)) return null
+    val live = f.id == recording.trackId && recording.status != TrackRecorder.Status.IDLE
+    return TrackSheet(
+        distance = if (live) recording.distance else f.length,
+        elapsed = if (live) recording::elapsedMillis else ({ f.track?.resumeMillis }),
+        ascent = if (live) recording.ascent else f.track?.ascent,
+        startedAt = if (live) recording.startedAt
+        else f.track?.times?.firstOrNull { it != null } ?: f.createdAt.takeIf { layer?.kind == LayerKind.TRACKS },
+        recording = if (live) recording.status == TrackRecorder.Status.RECORDING else null,
+        onPauseResume = onPauseResume,
+        onStop = onStop,
+        onVisible = onVisible,
+        onDownload = onDownload,
+        maps = maps,
+        onOpenMap = onOpenMap,
+        layerHiddenHere = layerHiddenHere,
+    )
+}
+
+/** A map a track crosses. [here]: the map the sheet was opened from. */
+data class TrackMap(val id: String, val name: String, val here: Boolean = false, val archived: Boolean = false)
+
+/** Distance, time and ascent, and the day it started; the time ticks while it records. */
+@Composable
+private fun TrackStatsHeader(track: TrackSheet, units: Units, modifier: Modifier = Modifier) {
+    val ticking = track.recording == true
+    val now by produceState(System.currentTimeMillis(), ticking) {
+        while (ticking) {
+            value = System.currentTimeMillis()
+            delay(1_000)
+        }
+    }
+    Column(modifier) {
+        Text(
+            listOfNotNull(
+                Formats.distance(track.distance, units),
+                track.elapsed(now)?.takeIf { it > 0 }?.let(Formats::duration),
+                track.ascent?.takeIf { it >= 1 }?.let { "↑" + Formats.distance(it, units) },
+            ).joinToString(" · "),
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium,
+        )
+        val status = when (track.recording) {
+            true -> "Recording"
+            false -> "Paused"
+            null -> null
+        }
+        val day = track.startedAt?.let { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it)) }
+        listOfNotNull(status, day?.let { "Started $it" }).takeIf { it.isNotEmpty() }?.let {
+            Text(
+                it.joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                // Announced when it changes between recording and paused.
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+    }
+}
+
+/** The maps a track crosses; tapping one shows the track there. */
+@Composable
+private fun TrackMapsList(maps: List<TrackMap>, onOpen: (TrackMap) -> Unit) {
+    Column {
+        Text("View on", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (maps.isEmpty()) {
+            Text(
+                "Not on any of your maps yet.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+        }
+        for (m in maps) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = "Show the track on ${m.name}") { onOpen(m) },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.Map, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.size(12.dp))
+                Text(m.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                val label = when {
+                    m.here -> "This map"
+                    m.archived -> "Archived"
+                    else -> null
+                }
+                if (label != null) Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.padding(start = 4.dp))
+            }
+        }
+    }
+}
+
 /** Edit a feature's name, notes and colour. Changes are saved when the sheet closes. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FeatureEditSheet(
     feature: Feature,
@@ -161,8 +324,8 @@ fun FeatureEditSheet(
     format: CoordinateFormat,
     /** Name of the imported layer the feature belongs to, if any. */
     layerName: String?,
-    /** Start navigating to this placemark. */
-    onNavigate: () -> Unit,
+    /** Start navigating to this placemark; null hides the button (no map to navigate on). */
+    onNavigate: (() -> Unit)?,
     /** Record more onto this track; null hides the button. */
     onContinueTrack: (() -> Unit)?,
     /** For lines: whether its layer already makes it a trail. */
@@ -178,6 +341,8 @@ fun FeatureEditSheet(
     onSave: (Feature) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
+    /** For tracks: their stats, controls and actions; null for anything else. */
+    track: TrackSheet? = null,
 ) {
     // A default name ("Placemark 3") is shown as the field's placeholder, so typing starts fresh.
     val defaultName = feature.name.takeIf(PointNames::isDefault)
@@ -186,12 +351,15 @@ fun FeatureEditSheet(
     var description by remember(feature.id) { mutableStateOf(feature.description) }
     var color by remember(feature.id) { mutableIntStateOf(feature.color) }
     var icon by remember(feature.id) { mutableStateOf(feature.icon) }
+    var opacity by remember(feature.id) { mutableFloatStateOf(feature.lineOpacity) }
 
     fun close() {
         // Untouched, the stored name stays as it is (not trimmed, so not counted as a rename).
         val newName = if (name == feature.name) feature.name else name.trim().ifBlank { feature.name }
         val edited = feature.copy(name = newName, description = description, color = color, icon = icon,
-            time = if (feature.type == FeatureType.POINT) time else feature.time)
+            time = if (feature.type == FeatureType.POINT) time else feature.time,
+            // Left unset while untouched, so it follows the default.
+            opacity = if (opacity == feature.lineOpacity) feature.opacity else opacity)
         if (edited != feature) onSave(edited)
         if (feature.type == FeatureType.POINT && newName != feature.name) onNameUsed(newName)
         // Counted only when saved, so the recent row doesn't reorder under your finger.
@@ -205,10 +373,44 @@ fun FeatureEditSheet(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 FeatureIcon(feature.type, icon, Color(color), 24.dp)
                 Spacer(Modifier.size(8.dp))
-                Text(feature.summary(units, format), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                if (track != null) TrackStatsHeader(track, units, Modifier.weight(1f))
+                else Text(feature.summary(units, format), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 if (feature.type == FeatureType.POINT) {
                     val context = LocalContext.current
                     IconButton(onClick = { copyCoordinates(context, feature.points.first()) }) { Icon(Icons.Filled.ContentCopy, "Copy coordinates") }
+                }
+            }
+            if (track?.recording != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val recording = track.recording
+                    FilledTonalButton(onClick = track.onPauseResume, modifier = Modifier.weight(1f)) {
+                        Icon(if (recording) Icons.Filled.Pause else Icons.Filled.PlayArrow, null, Modifier.size(18.dp))
+                        Spacer(Modifier.size(6.dp))
+                        Text(if (recording) "Pause" else "Resume")
+                    }
+                    // Saves or discards (it asks), so it closes the sheet with what's been typed kept.
+                    FilledTonalButton(onClick = { close(); track.onStop() }, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Filled.Stop, null, Modifier.size(18.dp))
+                        Spacer(Modifier.size(6.dp))
+                        Text("Stop")
+                    }
+                }
+            }
+            if (track != null) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // A track that has only just started has nothing to write yet.
+                    OutlinedButton(onClick = { close(); track.onDownload() }, enabled = feature.points.isNotEmpty()) {
+                        Icon(Icons.Filled.Download, null, Modifier.size(18.dp))
+                        Spacer(Modifier.size(6.dp))
+                        Text("Download")
+                    }
+                    if (onContinueTrack != null) {
+                        OutlinedButton(onClick = { close(); onContinueTrack() }) {
+                            Icon(Icons.Filled.FiberManualRecord, null, Modifier.size(18.dp), tint = MapStyle.recordingTrack)
+                            Spacer(Modifier.size(6.dp))
+                            Text("Continue recording")
+                        }
+                    }
                 }
             }
             if (layerName != null) {
@@ -241,6 +443,53 @@ fun FeatureEditSheet(
                     }
                 }
             }
+            if (feature.type != FeatureType.POINT) {
+                val percent = "${(opacity * 100).roundToInt()}%"
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Opacity", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    // A stroke of the line as it will look, over the sheet.
+                    Box(Modifier.size(width = 32.dp, height = 4.dp).background(Color(color).copy(alpha = opacity), CircleShape))
+                    Spacer(Modifier.size(8.dp))
+                    Text(percent, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.widthIn(min = 40.dp), textAlign = TextAlign.End)
+                }
+                Slider(
+                    value = opacity,
+                    onValueChange = { opacity = (it * 10).roundToInt() / 10f },
+                    valueRange = Feature.MIN_OPACITY..1f,
+                    // 10% steps, without the tick dots they'd draw.
+                    steps = 8,
+                    colors = SliderDefaults.colors(activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
+                    modifier = Modifier.semantics {
+                        contentDescription = "Opacity"
+                        stateDescription = percent
+                    },
+                )
+            }
+            if (track != null) {
+                Row(
+                    Modifier.fillMaxWidth().toggleable(feature.visible, role = Role.Switch, onValueChange = track.onVisible),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        if (feature.visible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, null,
+                        tint = if (feature.visible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.size(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Shown on maps")
+                        val note = when {
+                            feature.visible && track.layerHiddenHere -> "Its layer is hidden on this map, so it isn't drawn here."
+                            track.recording != null && !feature.visible -> "It keeps recording while it's hidden."
+                            else -> null
+                        }
+                        if (note != null) {
+                            Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Switch(checked = feature.visible, onCheckedChange = null)
+                }
+                TrackMapsList(track.maps) { close(); track.onOpenMap(it) }
+            }
             if (onTrail != null) {
                 val on = trailByLayer || feature.trail
                 Row(
@@ -264,13 +513,6 @@ fun FeatureEditSheet(
                     Switch(checked = on, onCheckedChange = null, enabled = !trailByLayer)
                 }
             }
-            if (onContinueTrack != null) {
-                OutlinedButton(onClick = { close(); onContinueTrack() }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Filled.FiberManualRecord, null, Modifier.size(18.dp), tint = MapStyle.recordingTrack)
-                    Spacer(Modifier.size(6.dp))
-                    Text("Continue recording this track")
-                }
-            }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(
                     onClick = { onDelete(); onDismiss() },
@@ -281,7 +523,7 @@ fun FeatureEditSheet(
                     Text("Delete")
                 }
                 Spacer(Modifier.weight(1f))
-                if (feature.type == FeatureType.POINT) {
+                if (feature.type == FeatureType.POINT && onNavigate != null) {
                     OutlinedButton(onClick = { close(); onNavigate() }) {
                         Icon(Icons.Filled.Navigation, null, Modifier.size(18.dp))
                         Spacer(Modifier.size(6.dp))
@@ -301,6 +543,8 @@ class FeatureListActions(
     val onAddTrails: () -> Unit,
     val onShow: (Feature) -> Unit,
     val onEdit: (Feature) -> Unit,
+    /** Save one feature as a file. */
+    val onDownload: (Feature) -> Unit,
     val onDelete: (Feature) -> Unit,
     val onShowLayer: (FeatureLayer) -> Unit,
     val onRenameLayer: (FeatureLayer, String) -> Unit,
@@ -339,6 +583,9 @@ fun FeatureListSheet(
     expanded: SnapshotStateMap<String, Boolean>,
     actions: FeatureListActions,
     onDismiss: () -> Unit,
+    /** The track being recorded (labelled so in its layer), and whether it's recording (else paused). */
+    recordingId: String? = null,
+    recordingNow: Boolean = false,
 ) {
     var renaming by remember { mutableStateOf<FeatureLayer?>(null) }
     var choosingTrails by remember { mutableStateOf<FeatureLayer?>(null) }
@@ -351,9 +598,12 @@ fun FeatureListSheet(
 
     @Composable
     fun FeatureRow(f: Feature, layerVisible: Boolean = true) {
-        val distance = if (f.type == FeatureType.POINT && myLocation != null) {
-            Formats.distance(Geodesy.distance(myLocation, f.points.first()), units) + " away"
-        } else null
+        val recording = if (f.id == recordingId) recordingNow else null
+        val distance = when {
+            recording != null -> (if (recording) "Recording · " else "Paused · ") + Formats.distance(f.length, units)
+            f.type == FeatureType.POINT && myLocation != null -> Formats.distance(Geodesy.distance(myLocation, f.points.first()), units) + " away"
+            else -> null
+        }
         // Hidden features: the text dims, the controls stay at full strength.
         // Dimmed when the feature or its whole layer is hidden.
         val textAlpha = if (f.visible && layerVisible) 1f else 0.6f
@@ -392,7 +642,24 @@ fun FeatureListSheet(
                 Row {
                     SmallIconButton(Icons.Filled.CenterFocusStrong, "Show ${f.name} on map") { actions.onShow(f) }
                     SmallIconButton(Icons.Filled.Edit, "Edit ${f.name}") { actions.onEdit(f) }
-                    SmallIconButton(Icons.Filled.Delete, "Delete ${f.name}") { deleting = "Delete \"${f.name}\"?" to { actions.onDelete(f) } }
+                    // The rest in a menu, as for layers, so the name keeps its room.
+                    Box {
+                        var menu by remember { mutableStateOf(false) }
+                        SmallIconButton(Icons.Filled.MoreVert, "More for ${f.name}") { menu = true }
+                        DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Download…") },
+                                leadingIcon = { Icon(Icons.Filled.Download, null) },
+                                enabled = f.points.isNotEmpty(),
+                                onClick = { menu = false; actions.onDownload(f) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Delete") },
+                                leadingIcon = { Icon(Icons.Filled.Delete, null) },
+                                onClick = { menu = false; deleting = (if (f.id == recordingId) "Delete \"${f.name}\" and stop recording it?" else "Delete \"${f.name}\"?") to { actions.onDelete(f) } },
+                            )
+                        }
+                    }
                 }
             },
             modifier = Modifier
@@ -454,8 +721,10 @@ fun FeatureListSheet(
             }
             if (mineOpen) items(mine, key = { it.id }) { FeatureRow(it) }
             for (layer in layers) {
-                val items = byLayer[layer.id].orEmpty()
-                val open = expanded[layer.id] == true
+                // Tracks newest first, so the one being recorded is at the top.
+                val items = byLayer[layer.id].orEmpty().let { list -> if (layer.kind == LayerKind.TRACKS) list.sortedByDescending { it.createdAt } else list }
+                // Open by default while it holds the track being recorded, so that's easy to find.
+                val open = expanded[layer.id] ?: items.any { it.id == recordingId }
                 val lineFolders = Trails.folders(layer, items)
                 item(key = "layer-${layer.id}") {
                     ListItem(
