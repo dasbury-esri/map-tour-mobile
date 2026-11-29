@@ -7,7 +7,7 @@ import kotlin.math.floor
 import kotlin.math.hypot
 
 /**
- * Walkable lines joined into a network, for distances along trails. Lines are joined where
+ * Trails joined into a network, for distances along trails. Lines are joined where
  * they cross, and where one ends within [JOIN_METERS] of another (a junction drawn or
  * recorded slightly apart).
  */

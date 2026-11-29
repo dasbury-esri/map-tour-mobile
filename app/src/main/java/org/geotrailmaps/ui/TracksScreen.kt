@@ -57,7 +57,6 @@ import org.geotrailmaps.ui.map.StopTrackDialog
 import org.geotrailmaps.ui.map.FeatureEditSheet
 import org.geotrailmaps.ui.map.SwitchTrackDialog
 import org.geotrailmaps.ui.map.FeatureIcon
-import org.geotrailmaps.ui.map.isTrack
 import org.geotrailmaps.ui.map.canContinue
 import org.geotrailmaps.ui.map.trackSheetFor
 import org.geotrailmaps.ui.map.summary
@@ -241,7 +240,7 @@ fun TracksScreen(
                     val count = remember(f.points, maps) { trackMaps(f, maps, null).size }
                     TrackRow(
                         f = f,
-                        isTrack = isTrack(f, layer),
+                        isTrack = f.isTrack,
                         units = units,
                         format = format,
                         mapCount = count,
@@ -272,7 +271,7 @@ fun TracksScreen(
             layerName = layer?.name,
             // Navigating needs a map to navigate on.
             onNavigate = null,
-            onContinueTrack = if (canContinue(f, layer, recording)) ({ requestContinue(f) }) else null,
+            onContinueTrack = if (canContinue(f, recording)) ({ requestContinue(f) }) else null,
             trailByLayer = Trails.byLayer(f, layer),
             onTrail = if (f.type == FeatureType.LINE) ({ on -> library.updateGlobal { d -> d.withFeature(f.id) { it.copy(trail = on) } } }) else null,
             recentIcons = recentIcons,
@@ -283,7 +282,7 @@ fun TracksScreen(
             onSave = { e ->
                 library.updateGlobal { d ->
                     d.withFeature(f.id) {
-                        it.copy(name = e.name, description = e.description, color = e.color, opacity = e.opacity, visible = e.visible, icon = e.icon, time = e.time)
+                        it.copy(name = e.name, notes = e.notes, color = e.color, opacity = e.opacity, visible = e.visible, icon = e.icon, time = e.time)
                     }
                 }
             },
@@ -381,10 +380,10 @@ fun TracksScreen(
             defaultName = track.name,
             features = listOf(track),
             layers = listOf(layer),
-            // Tracks lists every global layer, so this can be a placemark or area too.
-            title = if (isTrack(track, layer)) "Download track" else "Download feature",
-            // GPX suits a track; KML keeps a placemark's icon and an area's shape.
-            defaultKml = !isTrack(track, layer),
+            // Tracks lists every global layer, so this can be a point or area too.
+            title = if (track.isTrack) "Download track" else "Download feature",
+            // GPX suits a track; KML keeps a point's icon and an area's shape.
+            defaultKml = !track.isTrack,
             onDownload = { name, kml, chosen ->
                 exportingTrack = null
                 scope.launch {

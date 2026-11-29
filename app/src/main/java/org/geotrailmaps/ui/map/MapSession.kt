@@ -17,7 +17,7 @@ import org.geotrailmaps.data.MapEntry
 import org.geotrailmaps.data.MapLibrary
 import org.geotrailmaps.data.NO_BASEMAP
 import org.geotrailmaps.data.Trails
-import org.geotrailmaps.data.coverage
+import org.geotrailmaps.data.nearbyBox
 import org.geotrailmaps.data.overlaps
 import org.geotrailmaps.data.FeatureType
 import org.geotrailmaps.render.BasemapSource
@@ -86,7 +86,7 @@ class MapSession(val entry: MapEntry, val library: MapLibrary) : Closeable {
     private var local by mutableStateOf(library.loadFeatures(entry.id))
     /** All the global layers; kept current by [followGlobal] while the map is open. */
     private var global by mutableStateOf(library.global.value)
-    val coverage = entry.coverage()
+    val nearbyBox = entry.nearbyBox()
 
     suspend fun followGlobal(): Nothing = library.global.collect { global = it }
 
@@ -102,7 +102,7 @@ class MapSession(val entry: MapEntry, val library: MapLibrary) : Closeable {
      */
     var liveTrack by mutableStateOf<LiveTrack?>(null)
 
-    private val globalOverlapping by derivedStateOf { global.features.filter { overlaps(it, coverage) } }
+    private val globalOverlapping by derivedStateOf { global.features.filter { overlaps(it, nearbyBox) } }
 
     /** The global layers and features that overlap this map, and the track being recorded. */
     private val globalHere by derivedStateOf {
@@ -267,7 +267,7 @@ class MapSession(val entry: MapEntry, val library: MapLibrary) : Closeable {
 
     /** Uses the layer's lines (only those in [folders], if given) for trail distance, or stops. */
     fun setLayerTrails(id: String, trails: Boolean, folders: Set<String>?) {
-        change(isGlobal(id)) { d -> d.withLayer(id) { it.copy(trails = trails, trailFolders = folders.takeIf { trails }) } }
+        change(isGlobal(id)) { d -> d.withLayer(id) { it.copy(trails = trails, trailGroups = folders.takeIf { trails }) } }
     }
 
     /** Uses line [id] for trail distance by itself, or stops. */
@@ -333,7 +333,7 @@ class MapSession(val entry: MapEntry, val library: MapLibrary) : Closeable {
      */
     private fun MapFeatures.withTrailLayer(kind: LayerKind, folders: Set<String>): Pair<MapFeatures, FeatureLayer> {
         layers.find { it.kind == kind }?.let { l ->
-            val updated = l.copy(trails = true, trailFolders = l.trailFolders?.plus(folders))
+            val updated = l.copy(trails = true, trailGroups = l.trailGroups?.plus(folders))
             return withLayer(l.id) { updated } to updated
         }
         val name = if (kind == LayerKind.DRAWN_TRAILS) "My trails" else "From the map"
@@ -365,7 +365,7 @@ class MapSession(val entry: MapEntry, val library: MapLibrary) : Closeable {
                         points = line.points.map(geo::toLatLon),
                         color = line.style.rgb or 0xFF000000.toInt(),
                         layerId = layer.id,
-                        folder = MapLines.describe(line.style),
+                        group = MapLines.describe(line.style),
                     )
                 },
             )
@@ -397,7 +397,7 @@ class MapSession(val entry: MapEntry, val library: MapLibrary) : Closeable {
     private val trailCache = library.trailCache(entry.id)
 
     /**
-     * The walkable network: lines in the PDF's own trail, path or road layers, plus
+     * The trails, joined: lines in the PDF's own trail, path or road layers, plus
      * [trailLines] and any [extra] (trails drawn but not saved yet). Built in the background,
      * and again only when [trailLines] change (always, with extras).
      */
@@ -419,14 +419,14 @@ class MapSession(val entry: MapEntry, val library: MapLibrary) : Closeable {
 
     private fun readPdfTrails(): List<List<LatLon>> {
         val geo = entry.geo ?: return emptyList()
-        return runCatching { PdfLayerLines.read(PdfFile.open(library.pdfFile(entry.id)), Trails::looksWalkable) }.getOrDefault(emptyList())
+        return runCatching { PdfLayerLines.read(PdfFile.open(library.pdfFile(entry.id)), Trails::looksLikeTrails) }.getOrDefault(emptyList())
             .filter { line -> line.any(geo::contains) } // not a legend's sample line
             .map { line -> line.map(geo::toLatLon) }
     }
 
     /** Makes sure [f] can be seen: unhides it and its layer. */
     fun reveal(f: Feature) {
-        f.layerId?.let { setLayerVisible(it, true) }
+        setLayerVisible(f.layerId, true)
         setFeatureVisible(f.id, true)
     }
 

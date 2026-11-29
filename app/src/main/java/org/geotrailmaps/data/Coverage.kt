@@ -14,8 +14,12 @@ data class LatLonBox(val south: Double, val west: Double, val north: Double, val
     }
 }
 
-/** The area the map's whole page covers, margins included; null without georeferencing. */
-fun MapEntry.coverage(): LatLonBox? {
+/**
+ * The box within which features count as near the map: its whole page, margins included, so
+ * erring toward showing them. Wider than its Map area (inside the neatline), which is what
+ * being on the map means. Null without georeferencing.
+ */
+fun MapEntry.nearbyBox(): LatLonBox? {
     val g = geo ?: return null
     val w = pageWidth.toDouble()
     val h = pageHeight.toDouble()

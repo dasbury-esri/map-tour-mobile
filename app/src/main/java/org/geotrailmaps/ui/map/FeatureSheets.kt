@@ -198,12 +198,9 @@ class TrackSheet(
     val layerHiddenHere: Boolean,
 )
 
-/** Whether [f] (in [layer]) is a track: a line with times, or one in the recorded tracks. */
-fun isTrack(f: Feature, layer: FeatureLayer?) = f.type == FeatureType.LINE && (f.track != null || layer?.kind == LayerKind.TRACKS)
-
 /** Whether more can be recorded onto [f]: a track in a layer, and not the one being recorded. */
-fun canContinue(f: Feature, layer: FeatureLayer?, recording: TrackRecorder.State) =
-    isTrack(f, layer) && f.layerId != null && f.id != recording.trackId
+fun canContinue(f: Feature, recording: TrackRecorder.State) =
+    f.isTrack && f.layerId != FeatureLayer.DEFAULT_ID && f.id != recording.trackId
 
 /**
  * The track part of [f]'s sheet, or null if it isn't a track. Built here for the map and the
@@ -222,7 +219,7 @@ fun trackSheetFor(
     onOpenMap: (TrackMap) -> Unit,
     layerHiddenHere: Boolean = false,
 ): TrackSheet? {
-    if (!isTrack(f, layer)) return null
+    if (!f.isTrack) return null
     val live = f.id == recording.trackId && recording.status != TrackRecorder.Status.IDLE
     return TrackSheet(
         distance = if (live) recording.distance else f.length,
@@ -324,7 +321,7 @@ fun FeatureEditSheet(
     format: CoordinateFormat,
     /** Name of the imported layer the feature belongs to, if any. */
     layerName: String?,
-    /** Start navigating to this placemark; null hides the button (no map to navigate on). */
+    /** Start navigating to this feature; null hides the button (no map to navigate on). */
     onNavigate: (() -> Unit)?,
     /** Record more onto this track; null hides the button. */
     onContinueTrack: (() -> Unit)?,
@@ -344,11 +341,11 @@ fun FeatureEditSheet(
     /** For tracks: their stats, controls and actions; null for anything else. */
     track: TrackSheet? = null,
 ) {
-    // A default name ("Placemark 3") is shown as the field's placeholder, so typing starts fresh.
+    // A default name ("Point 3") is shown as the field's placeholder, so typing starts fresh.
     val defaultName = feature.name.takeIf(PointNames::isDefault)
     var name by remember(feature.id) { mutableStateOf(if (defaultName != null) "" else feature.name) }
     var time by remember(feature.id) { mutableLongStateOf(feature.time ?: feature.createdAt) }
-    var description by remember(feature.id) { mutableStateOf(feature.description) }
+    var notes by remember(feature.id) { mutableStateOf(feature.notes) }
     var color by remember(feature.id) { mutableIntStateOf(feature.color) }
     var icon by remember(feature.id) { mutableStateOf(feature.icon) }
     var opacity by remember(feature.id) { mutableFloatStateOf(feature.lineOpacity) }
@@ -356,7 +353,7 @@ fun FeatureEditSheet(
     fun close() {
         // Untouched, the stored name stays as it is (not trimmed, so not counted as a rename).
         val newName = if (name == feature.name) feature.name else name.trim().ifBlank { feature.name }
-        val edited = feature.copy(name = newName, description = description, color = color, icon = icon,
+        val edited = feature.copy(name = newName, notes = notes, color = color, icon = icon,
             time = if (feature.type == FeatureType.POINT) time else feature.time,
             // Left unset while untouched, so it follows the default.
             opacity = if (opacity == feature.lineOpacity) feature.opacity else opacity)
@@ -417,7 +414,7 @@ fun FeatureEditSheet(
                 Text("In layer \"$layerName\"", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             NameField(name, defaultName, if (feature.type == FeatureType.POINT) nameCounts else emptyMap()) { name = it }
-            OutlinedTextField(description, { description = it }, label = { Text("Notes") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(notes, { notes = it }, label = { Text("Notes") }, minLines = 2, modifier = Modifier.fillMaxWidth())
             if (feature.type == FeatureType.POINT) TimeRow(time) { time = it }
             // Keyed so a different point gets its own row state, like the fields above.
             if (feature.type == FeatureType.POINT) key(feature.id) { IconRow(icon, recentIcons) { icon = it } }
@@ -591,8 +588,9 @@ fun FeatureListSheet(
     var choosingTrails by remember { mutableStateOf<FeatureLayer?>(null) }
     var deleting by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var choosingBasemap by remember { mutableStateOf(false) }
-    val mine = features.filter { it.layerId == null }.sortedByDescending { it.createdAt }
-    val byLayer = features.filter { it.layerId != null }.groupBy { it.layerId }
+    // The default layer is shown as "My features": always shown, first, and with no menu.
+    val mine = features.filter { it.layerId == FeatureLayer.DEFAULT_ID }.sortedByDescending { it.createdAt }
+    val byLayer = features.filter { it.layerId != FeatureLayer.DEFAULT_ID }.groupBy { it.layerId }
     val uriHandler = LocalUriHandler.current
     val transparent = ListItemDefaults.colors(containerColor = Color.Transparent)
 
@@ -720,12 +718,12 @@ fun FeatureListSheet(
                 )
             }
             if (mineOpen) items(mine, key = { it.id }) { FeatureRow(it) }
-            for (layer in layers) {
+            for (layer in layers.filter { it.kind != LayerKind.DEFAULT }) {
                 // Tracks newest first, so the one being recorded is at the top.
                 val items = byLayer[layer.id].orEmpty().let { list -> if (layer.kind == LayerKind.TRACKS) list.sortedByDescending { it.createdAt } else list }
                 // Open by default while it holds the track being recorded, so that's easy to find.
                 val open = expanded[layer.id] ?: items.any { it.id == recordingId }
-                val lineFolders = Trails.folders(layer, items)
+                val lineFolders = Trails.groups(layer, items)
                 item(key = "layer-${layer.id}") {
                     ListItem(
                         // Only the text dims for a hidden layer; its controls stay at full strength.
@@ -911,9 +909,9 @@ fun FeatureListSheet(
     }
 
     choosingTrails?.let { layer ->
-        val folders = Trails.folders(layer, features)
+        val folders = Trails.groups(layer, features)
         var ticked by remember(layer.id) {
-            mutableStateOf(layer.trailFolders?.intersect(folders.keys) ?: if (layer.trails) folders.keys else Trails.suggested(folders.keys))
+            mutableStateOf(layer.trailGroups?.intersect(folders.keys) ?: if (layer.trails) folders.keys else Trails.suggested(folders.keys))
         }
         AlertDialog(
             onDismissRequest = { choosingTrails = null },

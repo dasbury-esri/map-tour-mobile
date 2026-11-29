@@ -13,6 +13,7 @@ class PointNamesTest {
     @Test
     fun defaults() {
         assertTrue(PointNames.isDefault("Placemark 3"))
+        assertTrue(PointNames.isDefault("Point 3"))
         assertTrue(PointNames.isDefault("Area 12"))
         assertFalse(PointNames.isDefault("Placemark"))
         assertFalse(PointNames.isDefault("Placemark 3 by the creek"))

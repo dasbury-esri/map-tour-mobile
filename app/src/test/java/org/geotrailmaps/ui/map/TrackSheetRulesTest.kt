@@ -16,27 +16,29 @@ class TrackSheetRulesTest {
     private val tracks = FeatureLayer(name = "Recorded tracks", color = 0, kind = LayerKind.TRACKS)
     private val imported = FeatureLayer(name = "File", color = 0)
     private fun f(type: FeatureType, layer: FeatureLayer?, timed: Boolean = false) = Feature(
-        type = type, name = "f", points = if (type == FeatureType.POINT) pts.take(1) else pts, color = 0, layerId = layer?.id,
+        type = type, name = "f", points = if (type == FeatureType.POINT) pts.take(1) else pts, color = 0, layerId = layer?.id ?: FeatureLayer.DEFAULT_ID,
         track = if (timed) TrackData(listOf(1L, 2L), listOf(null, null)) else null,
     )
 
     @Test
-    fun onlyTracksAreTracks() {
-        assertTrue(isTrack(f(FeatureType.LINE, tracks), tracks))
-        assertTrue(isTrack(f(FeatureType.LINE, imported, timed = true), imported))
+    fun onlyLinesWithTimesAreTracks() {
+        assertTrue(f(FeatureType.LINE, tracks, timed = true).isTrack)
+        assertTrue(f(FeatureType.LINE, imported, timed = true).isTrack)
+        // Being in Recorded tracks doesn't make a line a track: its times do.
+        assertFalse(f(FeatureType.LINE, tracks).isTrack)
         // From a layer shown on all maps, so listed in Tracks: not tracks.
-        assertFalse(isTrack(f(FeatureType.LINE, imported), imported))
-        assertFalse(isTrack(f(FeatureType.POINT, tracks), tracks))
-        assertFalse(isTrack(f(FeatureType.AREA, imported), imported))
+        assertFalse(f(FeatureType.LINE, imported).isTrack)
+        assertFalse(f(FeatureType.POINT, tracks).isTrack)
+        assertFalse(f(FeatureType.AREA, imported).isTrack)
     }
 
     @Test
     fun theTrackBeingRecordedCantBeContinued() {
-        val t = f(FeatureType.LINE, tracks)
-        assertTrue(canContinue(t, tracks, TrackRecorder.State()))
-        assertFalse(canContinue(t, tracks, TrackRecorder.State(status = TrackRecorder.Status.PAUSED, trackId = t.id)))
+        val t = f(FeatureType.LINE, tracks, timed = true)
+        assertTrue(canContinue(t, TrackRecorder.State()))
+        assertFalse(canContinue(t, TrackRecorder.State(status = TrackRecorder.Status.PAUSED, trackId = t.id)))
         // Another track is active: offered, and confirmed before that one stops.
-        assertTrue(canContinue(t, tracks, TrackRecorder.State(status = TrackRecorder.Status.RECORDING, trackId = "other")))
-        assertFalse(canContinue(f(FeatureType.POINT, tracks), tracks, TrackRecorder.State()))
+        assertTrue(canContinue(t, TrackRecorder.State(status = TrackRecorder.Status.RECORDING, trackId = "other")))
+        assertFalse(canContinue(f(FeatureType.POINT, tracks), TrackRecorder.State()))
     }
 }

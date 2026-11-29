@@ -1,6 +1,7 @@
 package org.geotrailmaps.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.geotrailmaps.geo.LatLon
@@ -33,7 +34,7 @@ class FeatureImportTest {
         assertEquals("Sunday walk", layer.name)
         assertEquals(listOf("Cabin", "Loop", "Route 1"), data.features.map { it.name })
         assertEquals(listOf(FeatureType.POINT, FeatureType.LINE, FeatureType.LINE), data.features.map { it.type })
-        assertEquals("Water here", data.features[0].description)
+        assertEquals("Water here", data.features[0].notes)
         // One <trk> is one track; its three <trkseg>s (even the 1-point one) are kept as segments.
         assertEquals(6, data.features[1].points.size)
         assertEquals(listOf(2, 5), data.features[1].track!!.segmentStarts)
@@ -111,7 +112,7 @@ class FeatureImportTest {
             listOf(FeatureType.POINT, FeatureType.AREA, FeatureType.LINE, FeatureType.POINT, FeatureType.LINE),
             data.features.map { it.type },
         )
-        assertEquals("Open daily\ndawn-dusk", data.features[0].description)
+        assertEquals("Open daily\ndawn-dusk", data.features[0].notes)
         assertEquals(LatLon(10.0, -84.0), data.features[0].points.single())
         assertEquals(3, data.features[1].points.size) // closing point dropped
         assertEquals(LatLon(10.001, -84.001), data.features[4].points[1])
@@ -203,5 +204,46 @@ class FeatureImportTest {
         // Separate tracks stay separate.
         val two = FeatureExport.gpx("Two", listOf(walk.copy(track = null), walk.copy(name = "Other", track = null)))
         assertEquals(listOf("Walk", "Other"), parse("two.gpx", two).features.map { it.name })
+    }
+
+    @Test
+    fun onlyLinesWithTimesAreTracks() {
+        val gpx = parse(
+            "t.gpx",
+            """<gpx version="1.1">
+              <trk><name>Timed</name><trkseg><trkpt lat="1" lon="2"><time>2024-02-01T10:00:00Z</time></trkpt><trkpt lat="1.1" lon="2"/></trkseg></trk>
+              <trk><name>Untimed</name><trkseg><trkpt lat="1" lon="2"/><trkpt lat="1.1" lon="2"/></trkseg></trk>
+              <rte><name>Hilly</name><rtept lat="1" lon="2"><ele>100</ele></rtept><rtept lat="1.1" lon="2"><ele>120</ele></rtept></rte>
+            </gpx>""",
+        ).features
+        assertEquals(listOf(true, false, false), gpx.map { it.isTrack })
+        // Elevations alone are kept, but don't make a track.
+        assertEquals(listOf(100.0, 120.0), gpx[2].track!!.elevations)
+        val kml = parse("l.kml", """<kml><Placemark><name>Ridge</name><LineString><coordinates>2,1,100 2,1.1,120</coordinates></LineString></Placemark></kml>""")
+        assertEquals(false, kml.features.single().isTrack)
+        // A recording that hasn't got its first point yet is a track already.
+        assertTrue(Feature(type = FeatureType.LINE, name = "New", points = emptyList(), color = 0, track = TrackData(emptyList(), emptyList())).isTrack)
+    }
+
+    @Test
+    fun kmlKeepsTrackTimes() {
+        val walk = Feature(
+            type = FeatureType.LINE, name = "Walk", color = 0,
+            points = listOf(LatLon(49.0, -123.0), LatLon(49.001, -123.0), LatLon(49.1, -123.0), LatLon(49.101, -123.0)),
+            track = TrackData(listOf(1L, 2L, 3L, 4L).map { it * 60_000 }, listOf(10.0, 11.0, 12.0, 13.0), segmentStarts = listOf(2)),
+        )
+        val out = FeatureExport.kml("Walk", listOf(walk))
+        assertTrue(out.contains("<gx:MultiTrack><gx:Track>"))
+        val back = parse("walk.kml", out).features.single()
+        assertTrue(back.isTrack)
+        assertEquals(walk.track!!.times, back.track!!.times)
+        assertEquals(walk.track!!.elevations, back.track!!.elevations)
+        assertEquals(listOf(2), back.track!!.segmentStarts)
+        // A plain line is still a LineString.
+        assertTrue(FeatureExport.kml("L", listOf(walk.copy(track = null))).contains("<LineString>"))
+        // A gx:coord needs an altitude, so a segment missing one is a LineString.
+        val gap = FeatureExport.kml("G", listOf(walk.copy(track = walk.track!!.copy(elevations = listOf(10.0, null, 12.0, 13.0)))))
+        assertTrue(gap.contains("<MultiGeometry><LineString>") && gap.contains("<gx:Track>"))
+        assertFalse(Regex("<gx:coord>\\S+ \\S+</gx:coord>").containsMatchIn(gap))
     }
 }

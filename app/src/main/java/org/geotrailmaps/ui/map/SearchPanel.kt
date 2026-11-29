@@ -41,6 +41,7 @@ import org.geotrailmaps.data.CoordinateFormat
 import org.geotrailmaps.data.CoordinateParser
 import org.geotrailmaps.data.Feature
 import org.geotrailmaps.data.FeatureLayer
+import org.geotrailmaps.data.LayerKind
 import org.geotrailmaps.data.Formats
 import org.geotrailmaps.data.Units
 import org.geotrailmaps.geo.Geodesy
@@ -50,7 +51,7 @@ import org.geotrailmaps.geo.LatLon
 fun searchMatches(query: String, features: List<Feature>): List<Feature> {
     val q = query.trim()
     if (q.length < 2) return emptyList()
-    return features.filter { it.name.contains(q, ignoreCase = true) || it.description.contains(q, ignoreCase = true) }.take(50)
+    return features.filter { it.name.contains(q, ignoreCase = true) || it.notes.contains(q, ignoreCase = true) }.take(50)
 }
 
 /**
@@ -73,7 +74,7 @@ fun SearchPanel(query: String, onQueryChange: (String) -> Unit, onGo: () -> Unit
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
             keyboardActions = KeyboardActions(onGo = { onGo() }),
             modifier = Modifier.fillMaxWidth().focusRequester(focus)
-                .semantics { contentDescription = "Search coordinates or placemark names" },
+                .semantics { contentDescription = "Search coordinates or feature names" },
         )
         Text(
             "e.g. 10.3241, -84.0215 · 10°19'27\"N 84°01'17\"W · 16P 830000 1142500",
@@ -96,14 +97,15 @@ fun SearchResults(
     format: CoordinateFormat,
     units: Units,
     onGoTo: (LatLon) -> Unit,
-    onAddPlacemark: (LatLon) -> Unit,
+    onAddPoint: (LatLon) -> Unit,
     onShow: (Feature) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (query.isBlank()) return
     val coordinate = remember(query) { CoordinateParser.parse(query) }
     val matches = remember(query, features) { searchMatches(query, features) }
-    val layerNames = layers.associate { it.id to it.name }
+    // Drawn features (in the default layer) show their summary instead of a layer name.
+    val layerNames = layers.filter { it.kind != LayerKind.DEFAULT }.associate { it.id to it.name }
     val transparent = ListItemDefaults.colors(containerColor = Color.Transparent)
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -124,7 +126,7 @@ fun SearchResults(
                         },
                         leadingContent = { Icon(Icons.Filled.MyLocation, null, tint = MaterialTheme.colorScheme.primary) },
                         trailingContent = {
-                            IconButton(onClick = { onAddPlacemark(coordinate) }) { Icon(Icons.Filled.AddLocationAlt, "Add a placemark here") }
+                            IconButton(onClick = { onAddPoint(coordinate) }) { Icon(Icons.Filled.AddLocationAlt, "Add a point here") }
                         },
                         colors = transparent,
                         modifier = Modifier.clickable(onClickLabel = "Go to") { onGoTo(coordinate) },
@@ -135,7 +137,7 @@ fun SearchResults(
                 ListItem(
                     headlineContent = { Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     supportingContent = {
-                        Text(f.layerId?.let { layerNames[it] } ?: f.summary(units, format), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(layerNames[f.layerId] ?: f.summary(units, format), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     },
                     leadingContent = { Icon(f.type.icon(), null, tint = Color(f.color)) },
                     colors = transparent,
@@ -145,7 +147,7 @@ fun SearchResults(
             if (coordinate == null && matches.isEmpty()) {
                 item {
                     Text(
-                        if (query.trim().length < 2) "Keep typing…" else "No coordinate or placemark matches \"${query.trim()}\".",
+                        if (query.trim().length < 2) "Keep typing…" else "No coordinate or feature matches \"${query.trim()}\".",
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                     )

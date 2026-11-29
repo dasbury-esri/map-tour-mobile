@@ -113,7 +113,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.unit.IntSize
-import org.geotrailmaps.data.coverage
+import org.geotrailmaps.data.nearbyBox
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -337,7 +337,7 @@ private fun MapContent(
     val recordingHere = recording.status == TrackRecorder.Status.RECORDING ||
         recording.status == TrackRecorder.Status.PAUSED && (entry.id in TrackRecorder.recordedOn || remember(liveLine) {
             // By segment, so a map between two (e.g. under a flight) doesn't count.
-            overlaps(liveLine, session.coverage)
+            overlaps(liveLine, session.nearbyBox)
         })
     // The track being recorded is listed and drawn here with its points so far (see [MapSession.liveTrack]).
     val liveTrack = recording.trackId?.takeIf { recordingHere }?.let { id ->
@@ -637,7 +637,7 @@ private fun MapContent(
         }
     }
 
-    fun addPlacemark(at: LatLon) {
+    fun addPoint(at: LatLon) {
         val n = session.features.count { it.type == FeatureType.POINT } + 1
         // Placed where you are (within the fix's accuracy, at least 10 m and at most 50 m so a
         // poor fix doesn't claim taps well away from you): note how good the fix was.
@@ -646,7 +646,7 @@ private fun MapContent(
         val notes = if (accuracy != null && myLatLon != null && Geodesy.distance(myLatLon, at) <= accuracy.toDouble().coerceIn(10.0, 50.0)) {
             "GPS accuracy ±${Formats.distance(accuracy.toDouble(), units)}"
         } else ""
-        val f = Feature(type = FeatureType.POINT, name = "Placemark $n", description = notes, points = listOf(at), color = MapStyle.placemarkColor.toArgb())
+        val f = Feature(type = FeatureType.POINT, name = "Point $n", notes = notes, points = listOf(at), color = MapStyle.pointColor.toArgb())
         session.upsert(f)
         openEditor(f.id)
     }
@@ -717,7 +717,7 @@ private fun MapContent(
         revealPath(route.points)
     }
 
-    /** Zooms to fit [list] (or centres on a single placemark). */
+    /** Zooms to fit [list] (or centres on a single point). */
     fun showFeatures(features: List<Feature>) {
         val g = session.geometry ?: return
         // A track that has just started has no points to show yet.
@@ -798,7 +798,7 @@ private fun MapContent(
                         ?: throw FeatureImportException("Couldn't open the file.")
                     if (bytes.size > MAX_IMPORT_BYTES) throw FeatureImportException("The file is too large to import.")
                     val palette = MapStyle.featureColors.filterKeys { it != "Black" }.values.toList()
-                    val color = palette[(session.layers.size + 3) % palette.size].toArgb()
+                    val color = palette[(session.layers.count { it.kind != LayerKind.DEFAULT } + 3) % palette.size].toArgb()
                     FeatureImport.parse(name, bytes, color).also { data ->
                         // Project now, off the main thread, so the first frame doesn't stall on long tracks.
                         data.features.forEach { session.geometry?.shape(it) }
@@ -1020,7 +1020,7 @@ private fun MapContent(
                     pendingTrails.forEach { drawTrailInProgress(it, proj) }
                     drawTrailInProgress(trailPoints, proj)
                 }
-                // Placemarks over every line, including the live track, so they're never hidden.
+                // Points over every line, including the live track, so they're never hidden.
                 drawPins(shown, selectedId, session.geometry, viewport)
                 // The last route until the new one is found (a few ms), rather than flashing straight lines.
                 if (tapping && !addingTrails) drawMeasurement(tapPoints, adding == AddMode.AREA, proj, if (alongTrails) measureRoute?.second else null)
@@ -1129,11 +1129,11 @@ private fun MapContent(
                     format = format,
                     units = units,
                     onGoTo = ::goTo,
-                    onAddPlacemark = { p ->
+                    onAddPoint = { p ->
                         closeSearch()
                         following = false
                         viewport.showPoint(geo.toPage(p))
-                        addPlacemark(p)
+                        addPoint(p)
                     },
                     onShow = { f ->
                         closeSearch()
@@ -1252,7 +1252,7 @@ private fun MapContent(
                             onPlace = {
                                 val at = geo.toLatLon(viewport.center)
                                 closeTools()
-                                addPlacemark(at)
+                                addPoint(at)
                             },
                             onSave = { saveShape(mode == AddMode.AREA, tapPoints.toList()) },
                             onClose = ::closeTools,
@@ -1300,7 +1300,7 @@ private fun MapContent(
                             mode = navMode,
                             trails = trailNetwork.takeIf { alongTrails },
                             route = currentRoute,
-                            hasLineLayers = alongTrails && session.features.any { it.type == FeatureType.LINE && it.layerId != null },
+                            hasLineLayers = alongTrails && session.features.any { it.type == FeatureType.LINE && it.layerId != FeatureLayer.DEFAULT_ID },
                             waitingForLocation = routeFromMe,
                             units = units,
                             // Changing mode or undoing a point makes it the user's own route: the view is theirs too.
@@ -1330,7 +1330,7 @@ private fun MapContent(
                             onRoute = { findRoute(at) },
                             onAdd = {
                                 pressed = null
-                                addPlacemark(at)
+                                addPoint(at)
                             },
                             onClose = { pressed = null },
                         )
@@ -1367,14 +1367,15 @@ private fun MapContent(
     }
 
     session.features.find { it.id == editingId }?.let { f ->
-        val layer = session.layers.find { it.id == f.layerId }
+        // Drawn features (in the default layer) show no layer name, as before it existed.
+        val layer = session.layers.find { it.id == f.layerId }?.takeUnless { it.kind == LayerKind.DEFAULT }
         FeatureEditSheet(
             feature = f,
             units = units,
             format = format,
             layerName = layer?.name,
             // Tracks (recorded, or imported with times) can be extended by recording more.
-            onContinueTrack = if (canContinue(f, layer, recording)) ({ requestRecording(f) }) else null,
+            onContinueTrack = if (canContinue(f, recording)) ({ requestRecording(f) }) else null,
             trailByLayer = Trails.byLayer(f, layer),
             onTrail = if (f.type == FeatureType.LINE) ({ on -> session.setFeatureTrail(f.id, on) }) else null,
             recentIcons = recentIcons,
@@ -1482,7 +1483,7 @@ private fun MapContent(
                     val recordingInto = global.features.find { it.id == recording.trackId }?.layerId == layer.id
                     when {
                         // It would vanish from this map's list, so it couldn't be changed back here.
-                        on && session.features.none { it.layerId == layer.id && overlaps(it, session.coverage) } ->
+                        on && session.features.none { it.layerId == layer.id && overlaps(it, session.nearbyBox) } ->
                             showMessage("Nothing in \"${layer.name}\" is on this map, so it can't be shown on all maps from here.")
                         on -> scope.launch {
                             if (session.setLayerGlobal(layer.id, true)) showMessage("\"${layer.name}\" now shows on every map it covers.")
@@ -1585,13 +1586,13 @@ private fun MapContent(
     exportingFeature?.let { id ->
         val track = session.features.firstOrNull { it.id == id } ?: return@let
         val layers = session.layers.filter { it.id == track.layerId }
-        val isTrack = isTrack(track, layers.firstOrNull())
+        val isTrack = track.isTrack
         ExportDialog(
             defaultName = track.name,
             features = listOf(track),
             layers = layers,
             title = if (isTrack) "Download track" else "Download feature",
-            // GPX suits a track; KML keeps a placemark's icon and an area's shape.
+            // GPX suits a track; KML keeps a point's icon and an area's shape.
             defaultKml = !isTrack,
             onDownload = { name, kml, chosen ->
                 exportingFeature = null
@@ -2116,7 +2117,7 @@ private class TrackSwitch(val continuing: Feature?)
 
 /** The maps [f] crosses, [hereId] first, then the rest by name with archived ones last. */
 internal fun trackMaps(f: Feature, maps: List<MapEntry>, hereId: String?): List<TrackMap> =
-    maps.filter { m -> m.coverage()?.let { overlaps(f, it) } == true }
+    maps.filter { m -> m.nearbyBox()?.let { overlaps(f, it) } == true }
         .sortedWith(compareBy<MapEntry>({ it.id != hereId }, { it.archived }, { it.name.lowercase() }))
         .map { TrackMap(it.id, it.name, here = it.id == hereId, archived = it.archived) }
 private const val STALE_FIX_SECONDS = 30

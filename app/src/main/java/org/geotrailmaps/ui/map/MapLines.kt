@@ -68,7 +68,7 @@ class MapLines(read: List<PdfLayerLines.Line>, inFrame: (PagePoint) -> Boolean) 
     companion object {
         private const val MIN_LENGTH = 6.0 // page points, about 2 mm
 
-        /** How a style is described as a picked line's folder, e.g. "Lines drawn #C62828, 2.2 pt, dashed". */
+        /** How a style is described as a picked line's group, e.g. "Lines drawn #C62828, 2.2 pt, dashed". */
         fun describe(style: PdfLayerLines.Style) =
             "Lines drawn %s, %s pt%s".format(style.ink ?: "#%06X".format(style.rgb), style.width, if (style.dash.isEmpty()) "" else ", dashed")
 

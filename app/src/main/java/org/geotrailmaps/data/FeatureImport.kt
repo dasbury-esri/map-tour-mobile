@@ -14,7 +14,7 @@ class FeatureImportException(message: String) : Exception(message)
 /**
  * Reads GPX, KML and KMZ files into one layer of features.
  *
- * GPX: waypoints become placemarks, each track segment and route becomes a line.
+ * GPX: waypoints become points, each track segment and route becomes a line.
  * KML: placemarks with Point, LineString, Polygon (outer ring), gx:Track and
  * MultiGeometry, anywhere in the folder tree (each feature remembers its folder). Styles
  * are not read; the layer's colour is used.
@@ -41,7 +41,7 @@ object FeatureImport {
             "kml" -> readKml(root, layer.id, color)
             else -> throw FeatureImportException("Not a GPX or KML file.")
         }
-        if (features.isEmpty()) throw FeatureImportException("No placemarks, tracks or areas found in the file.")
+        if (features.isEmpty()) throw FeatureImportException("No points, lines or areas found in the file.")
         return MapFeatures(listOf(if (name.isNullOrBlank()) layer else layer.copy(name = name.trim())), features)
     }
 
@@ -60,13 +60,13 @@ object FeatureImport {
             }.filter { it.points.isNotEmpty() }
             val g = if (parts.size > 1) joinParts(parts) else parts.firstOrNull() ?: return
             if (g.points.size < 2) return
-            out += Feature(type = FeatureType.LINE, name = name, description = desc, points = g.points, color = color, layerId = layerId, track = g.track)
+            out += Feature(type = FeatureType.LINE, name = name, notes = desc, points = g.points, color = color, layerId = layerId, track = g.track)
         }
         for (wpt in root.children("wpt")) {
             val p = gpxPoint(wpt) ?: continue
             val now = System.currentTimeMillis()
             out += Feature(
-                type = FeatureType.POINT, name = wpt.childText("name") ?: "Waypoint", description = gpxDescription(wpt), points = listOf(p), color = color, layerId = layerId,
+                type = FeatureType.POINT, name = wpt.childText("name") ?: "Waypoint", notes = gpxDescription(wpt), points = listOf(p), color = color, layerId = layerId,
                 createdAt = now,
                 time = wpt.childText("time")?.let(::parseTime) ?: now,
             )
@@ -117,12 +117,12 @@ object FeatureImport {
                 out += Feature(
                     type = g.type,
                     name = if (geometries.size > 1) "$name (${i + 1})" else name,
-                    description = desc,
+                    notes = desc,
                     points = g.points,
                     color = color,
                     layerId = layerId,
                     track = g.track,
-                    folder = folder,
+                    group = folder,
                     icon = if (g.type == FeatureType.POINT) icon else null,
                     createdAt = createdAt,
                     time = if (g.type == FeatureType.POINT) time ?: createdAt else null,

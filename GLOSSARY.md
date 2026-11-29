@@ -47,7 +47,7 @@ A Feature whose shape is a closed area.
 _Avoid_: Polygon, region
 
 **Track**:
-A Feature that is a record of where someone went, and usually when: a line, with times where known. Recorded in the app or imported; recorded Tracks always have times.
+A Feature that is a record of where someone went and when: a line with times, recorded in the app or imported. A line with no times is a Line, even if it came from a GPX track.
 _Avoid_: Recording, trip, log
 
 **Position**:

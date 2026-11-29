@@ -5,15 +5,16 @@ import java.time.Instant
 /** Writes features as KML or GPX, the formats Avenza and most GIS tools exchange. */
 object FeatureExport {
 
-    /** Features drawn in the app go at the top level; each imported layer becomes a Folder. */
+    /** Features in the default layer (drawn in the app) go at the top level; each other layer becomes a Folder. */
     fun kml(documentName: String, features: List<Feature>, layers: List<FeatureLayer> = emptyList()): String = buildString {
         appendLine("""<?xml version="1.0" encoding="UTF-8"?>""")
-        appendLine("""<kml xmlns="http://www.opengis.net/kml/2.2">""")
+        appendLine("""<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2">""")
         appendLine("<Document>")
         appendLine("<name>${esc(documentName)}</name>")
-        val known = layers.map { it.id }.toSet()
-        placemarks(features.filter { it.layerId == null || it.layerId !in known })
-        for (layer in layers) {
+        val folders = layers.filter { it.kind != LayerKind.DEFAULT }
+        val known = folders.map { it.id }.toSet()
+        placemarks(features.filter { it.layerId !in known })
+        for (layer in folders) {
             appendLine("<Folder><name>${esc(layer.name)}</name>")
             placemarks(features.filter { it.layerId == layer.id })
             appendLine("</Folder>")
@@ -28,7 +29,7 @@ object FeatureExport {
             val color = kmlColor(f.color)
             appendLine("<Placemark>")
             appendLine("<name>${esc(f.name)}</name>")
-            if (f.description.isNotBlank()) appendLine("<description>${esc(f.description)}</description>")
+            if (f.notes.isNotBlank()) appendLine("<description>${esc(f.notes)}</description>")
             // A point's time (set in its sheet); read back on import.
             if (f.time != null) appendLine("<TimeStamp><when>${isoTime(f.time)}</when></TimeStamp>")
             appendLine("<Style><IconStyle><color>$color</color></IconStyle>")
@@ -47,13 +48,32 @@ object FeatureExport {
             when (f.type) {
                 FeatureType.POINT -> appendLine("<Point><coordinates>${coords(f.points.indices)}</coordinates></Point>")
                 FeatureType.LINE -> {
-                    // A track paused and resumed elsewhere: one LineString per segment, so no line joins the gap.
-                    // A LineString needs two points: a lone point after a resume becomes a Point.
-                    val parts = segmentRanges(f).map {
-                        if (it.count() >= 2) "<LineString><tessellate>1</tessellate><coordinates>${coords(it)}</coordinates></LineString>"
-                        else "<Point><coordinates>${coords(it)}</coordinates></Point>"
+                    // A track paused and resumed elsewhere: one part per segment, so no line joins the gap.
+                    // A segment with a time and an elevation at every point is a gx:Track (whose
+                    // coordinates must have an altitude), so the times, and so its being a track,
+                    // survive a round trip. A LineString needs two points: a lone point after a
+                    // resume becomes a Point.
+                    val times = f.track?.times.takeIf { f.isTrack }
+                    val parts = segmentRanges(f).map { r ->
+                        val whens = r.map { times?.getOrNull(it) }
+                        val elevations = r.map { f.track?.elevations?.getOrNull(it) }
+                        when {
+                            r.count() >= 2 && whens.all { it != null } && elevations.all { it != null } -> buildString {
+                                append("<gx:Track>")
+                                whens.forEach { append("<when>${isoTime(it!!)}</when>") }
+                                r.forEachIndexed { k, i ->
+                                    val p = f.points[i]
+                                    append("<gx:coord>${p.lon} ${p.lat} ${elevations[k]}</gx:coord>")
+                                }
+                                append("</gx:Track>")
+                            }
+                            r.count() >= 2 -> "<LineString><tessellate>1</tessellate><coordinates>${coords(r)}</coordinates></LineString>"
+                            else -> "<Point><coordinates>${coords(r)}</coordinates></Point>"
+                        }
                     }
-                    appendLine(if (parts.size == 1) parts[0] else parts.joinToString("", "<MultiGeometry>", "</MultiGeometry>"))
+                    // Readers want several gx:Tracks in a gx:MultiTrack rather than a MultiGeometry.
+                    val multi = if (parts.all { it.startsWith("<gx:Track>") }) "gx:MultiTrack" else "MultiGeometry"
+                    appendLine(if (parts.size == 1) parts[0] else parts.joinToString("", "<$multi>", "</$multi>"))
                 }
                 FeatureType.AREA -> {
                     // KML wants the outer ring counterclockwise (positive shoelace area in lon/lat).
@@ -77,13 +97,13 @@ object FeatureExport {
             appendLine("""<wpt lat="${p.lat}" lon="${p.lon}">""")
             f.time?.let { appendLine("<time>${isoTime(it)}</time>") }
             appendLine("<name>${esc(f.name)}</name>")
-            if (f.description.isNotBlank()) appendLine("<desc>${esc(f.description)}</desc>")
+            if (f.notes.isNotBlank()) appendLine("<desc>${esc(f.notes)}</desc>")
             appendLine("</wpt>")
         }
         for (f in features.filter { it.type != FeatureType.POINT && it.points.isNotEmpty() }) {
             val pts = if (f.type == FeatureType.AREA) f.points + f.points.first() else f.points
             appendLine("<trk><name>${esc(f.name)}</name>")
-            if (f.description.isNotBlank()) appendLine("<desc>${esc(f.description)}</desc>")
+            if (f.notes.isNotBlank()) appendLine("<desc>${esc(f.notes)}</desc>")
             val segments = if (f.type == FeatureType.AREA) listOf(pts.indices) else segmentRanges(f)
             for (segment in segments) {
                 appendLine("<trkseg>")

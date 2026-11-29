@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.geotrailmaps.data.Feature
 import org.geotrailmaps.data.FeatureLayer
+import org.geotrailmaps.data.LayerKind
 
 /**
  * Picks a file name, a format and (when there's more than one) which features to download.
@@ -65,9 +66,10 @@ fun ExportDialog(
 
     // Features drawn in the app (or in a layer that's gone) first, then each layer.
     val groups = remember(features, layers) {
-        val known = layers.map { it.id }.toSet()
-        val loose = features.filter { it.layerId == null || it.layerId !in known }
-        (listOf("" to "My features") + layers.map { it.id to it.name })
+        val others = layers.filter { it.kind != LayerKind.DEFAULT }
+        val known = others.map { it.id }.toSet()
+        val loose = features.filter { it.layerId !in known }
+        (listOf("" to FeatureLayer.default().name) + others.map { it.id to it.name })
             .map { (id, label) -> Triple(id, label, if (id == "") loose else features.filter { it.layerId == id }) }
             .filter { it.third.isNotEmpty() }
     }

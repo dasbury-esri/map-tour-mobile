@@ -7,11 +7,11 @@ import org.geotrailmaps.geo.LatLon
 class TrailsTest {
     private val pts = listOf(LatLon(10.0, -84.0), LatLon(10.001, -84.0))
     private fun line(name: String, layer: FeatureLayer? = null, folder: String? = null, trail: Boolean = false) =
-        Feature(type = FeatureType.LINE, name = name, points = pts, color = 0, layerId = layer?.id, folder = folder, trail = trail)
+        Feature(type = FeatureType.LINE, name = name, points = pts, color = 0, layerId = layer?.id ?: FeatureLayer.DEFAULT_ID, group = folder, trail = trail)
 
     @Test
     fun linesCountByTheirLayerOrByThemselves() {
-        val trails = FeatureLayer(name = "Trails", color = 0, trails = true, trailFolders = setOf("Trails"))
+        val trails = FeatureLayer(name = "Trails", color = 0, trails = true, trailGroups = setOf("Trails"))
         val other = FeatureLayer(name = "Other", color = 0)
         val features = listOf(
             line("in folder", trails, "Trails"),

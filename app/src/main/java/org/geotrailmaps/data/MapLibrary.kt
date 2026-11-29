@@ -256,7 +256,7 @@ class MapLibrary(private val context: Context) {
     private val writeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
     fun loadFeatures(id: String): MapFeatures = features.getOrPut(id) {
-        readFeatures(featuresFile(id), "This map's points, lines and tracks couldn't be read, so it opened without them.")
+        readFeatures(featuresFile(id), "This map's points, lines and tracks couldn't be read, so it opened without them.").withDefaultLayer()
     }
 
     private fun readFeatures(file: File, damagedMessage: String, report: (String) -> Unit = { _messages.tryEmit(it) }): MapFeatures {
@@ -307,8 +307,8 @@ class MapLibrary(private val context: Context) {
 
     /** How many global features no other georeferenced map shows, which deleting map [id] would leave on no map. */
     fun onlyOnMap(id: String): Int {
-        val here = get(id)?.coverage() ?: return 0
-        val others = _maps.value.filter { it.id != id }.mapNotNull { it.coverage() }
+        val here = get(id)?.nearbyBox() ?: return 0
+        val others = _maps.value.filter { it.id != id }.mapNotNull { it.nearbyBox() }
         return _global.value.features.count { f -> overlaps(f, here) && others.none { overlaps(f, it) } }
     }
 
@@ -344,7 +344,8 @@ class MapLibrary(private val context: Context) {
     /** False if it couldn't be written (e.g. storage full); the in-memory copy is kept, and the next save writes it all. */
     private fun writeFeatures(file: File, data: MapFeatures): Boolean = try {
         val json = JSONObject()
-            .put("layers", JSONArray().apply { data.layers.forEach { put(layerToJson(it)) } })
+            // The default layer isn't saved: it's added on load (an older version would read it as an ordinary layer).
+            .put("layers", JSONArray().apply { data.layers.filter { it.kind != LayerKind.DEFAULT }.forEach { put(layerToJson(it)) } })
             .put("features", JSONArray().apply { data.features.forEach { put(featureToJson(it)) } })
             .apply { if (data.hiddenGlobal.isNotEmpty()) put("hiddenGlobal", JSONArray(data.hiddenGlobal.toList())) }
         file.writeTextAtomically(json.toString())
@@ -430,13 +431,13 @@ class MapLibrary(private val context: Context) {
         .put("id", f.id)
         .put("type", f.type.name)
         .put("name", f.name)
-        .put("description", f.description)
+        .put("description", f.notes) // stored under its old name
         .put("color", f.color)
         .put("createdAt", f.createdAt)
-        .put("layerId", f.layerId ?: JSONObject.NULL)
+        .put("layerId", f.layerId)
         .apply { f.track?.let { put("track", trackToJson(it)) } }
         .put("visible", f.visible)
-        .put("folder", f.folder ?: JSONObject.NULL)
+        .put("folder", f.group ?: JSONObject.NULL) // stored under its old name
         .put("trail", f.trail)
         .apply { f.icon?.let { put("icon", it) } }
         .apply { f.time?.let { put("time", it) } }
@@ -451,7 +452,7 @@ class MapLibrary(private val context: Context) {
         .put("visible", l.visible)
         .put("kind", l.kind.name)
         .put("trails", l.trails)
-        .put("trailFolders", l.trailFolders?.let { JSONArray(it.toList()) } ?: JSONObject.NULL)
+        .put("trailFolders", l.trailGroups?.let { JSONArray(it.toList()) } ?: JSONObject.NULL)
 
     private fun layerFromJson(o: JSONObject) = FeatureLayer(
         id = o.getString("id"),
@@ -461,7 +462,7 @@ class MapLibrary(private val context: Context) {
         visible = o.optBoolean("visible", true),
         kind = LayerKind.entries.firstOrNull { it.name == o.optString("kind") } ?: LayerKind.IMPORTED,
         trails = o.optBoolean("trails", false),
-        trailFolders = o.optJSONArray("trailFolders")?.let { a -> List(a.length()) { a.getString(it) }.toSet() },
+        trailGroups = o.optJSONArray("trailFolders")?.let { a -> List(a.length()) { a.getString(it) }.toSet() },
     )
 
     private fun trackToJson(t: TrackData) = JSONObject()
@@ -492,14 +493,15 @@ class MapLibrary(private val context: Context) {
             id = o.getString("id"),
             type = type,
             name = o.getString("name"),
-            description = o.optString("description"),
+            notes = o.optString("description"),
             points = List(pts.length()) { i -> pts.getJSONArray(i).let { LatLon(it.getDouble(0), it.getDouble(1)) } },
             color = o.getInt("color"),
             createdAt = createdAt,
-            layerId = o.optStringOrNull("layerId"),
+            // Saved with no layer before maps had a default layer: it's in that one now.
+            layerId = o.optStringOrNull("layerId") ?: FeatureLayer.DEFAULT_ID,
             track = o.optJSONObject("track")?.let(::trackFromJson),
             visible = o.optBoolean("visible", true),
-            folder = o.optStringOrNull("folder"),
+            group = o.optStringOrNull("folder"),
             trail = o.optBoolean("trail", false),
             icon = o.optStringOrNull("icon"),
             // Points saved before they had a time mark when they were added.

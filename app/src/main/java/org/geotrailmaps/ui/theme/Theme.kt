@@ -81,7 +81,7 @@ object MapStyle {
     val pinHeight = 28.dp
     val selectionHalo = Color(0xFFFFEB3B)
 
-    /** Colours offered for placemarks, lines and areas (names are read by screen readers). */
+    /** Colours offered for points, lines and areas (names are read by screen readers). */
     val featureColors = linkedMapOf(
         "Red" to Color(0xFFE53935),
         "Orange" to Color(0xFFFB8C00),
@@ -91,6 +91,6 @@ object MapStyle {
         "Purple" to Color(0xFF8E24AA),
         "Black" to Color(0xFF212121),
     )
-    val placemarkColor = featureColors.getValue("Red")
+    val pointColor = featureColors.getValue("Red")
     val lineColor = featureColors.getValue("Blue")
 }

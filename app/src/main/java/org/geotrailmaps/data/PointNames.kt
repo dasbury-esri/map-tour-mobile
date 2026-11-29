@@ -10,8 +10,8 @@ object PointNames {
     /** How many names are counted; the least used go first when there are more. */
     const val MAX_COUNTED = 300
 
-    /** A name the app gave ("Placemark 3", "Line 2", "Area 1"), not one someone typed. */
-    fun isDefault(name: String) = Regex("^(Placemark|Line|Area) \\d+$").matches(name)
+    /** A name the app gave ("Point 3", "Line 2", "Area 1"; "Placemark 3" from before points were called points), not one someone typed. */
+    fun isDefault(name: String) = Regex("^(Point|Placemark|Line|Area) \\d+$").matches(name)
 
     /** [counts] with [name] counted once more; null names, blanks and defaults aren't counted. */
     fun used(counts: Map<String, Int>, name: String, max: Int = MAX_COUNTED): Map<String, Int> {

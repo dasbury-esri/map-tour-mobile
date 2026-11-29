@@ -2,25 +2,25 @@ package org.geotrailmaps.data
 
 import org.geotrailmaps.geo.LatLon
 
-/** Which lines are walkable, for measuring along trails. */
+/** Which lines are trails, for routes along them. */
 object Trails {
     private val words = listOf("trail", "path", "road", "sendero", "camino")
 
-    /** Whether a folder or PDF layer name looks like trails, paths or roads. */
-    fun looksWalkable(name: String) = words.any { name.contains(it, ignoreCase = true) }
+    /** Whether a group (KML folder) or PDF layer name looks like trails, paths or roads. */
+    fun looksLikeTrails(name: String) = words.any { name.contains(it, ignoreCase = true) }
 
-    /** The folders of [layer]'s lines with how many lines each has; "" holds lines in no folder. */
-    fun folders(layer: FeatureLayer, features: List<Feature>): Map<String, Int> =
+    /** The groups of [layer]'s lines with how many lines each has; "" holds lines in no group. */
+    fun groups(layer: FeatureLayer, features: List<Feature>): Map<String, Int> =
         features.filter { it.layerId == layer.id && it.type == FeatureType.LINE }
-            .groupingBy { it.folder.orEmpty() }.eachCount().toSortedMap()
+            .groupingBy { it.group.orEmpty() }.eachCount().toSortedMap()
 
-    /** The folders to tick at first: the walkable-looking ones, or all if none look it. */
-    fun suggested(folders: Collection<String>): Set<String> =
-        folders.filter(::looksWalkable).toSet().ifEmpty { folders.toSet() }
+    /** The groups to tick at first: the ones that look like trails, or all if none look it. */
+    fun suggested(groups: Collection<String>): Set<String> =
+        groups.filter(::looksLikeTrails).toSet().ifEmpty { groups.toSet() }
 
     /** Whether [layer] (if any) makes [f] a trail. */
     fun byLayer(f: Feature, layer: FeatureLayer?) =
-        layer != null && layer.trails && (layer.trailFolders == null || f.folder.orEmpty() in layer.trailFolders)
+        layer != null && layer.trails && (layer.trailGroups == null || f.group.orEmpty() in layer.trailGroups)
 
     /** The lines used for trail distance (hidden or not): marked themselves, or by their layer. */
     fun features(layers: List<FeatureLayer>, features: List<Feature>): List<Feature> {

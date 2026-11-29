@@ -281,7 +281,7 @@ fun DrawScope.drawLocation(location: LatLon, accuracyMeters: Float?, headingDeg:
     drawCircle(if (stale) MapStyle.locationStale else MapStyle.locationDot, r, c)
 }
 
-/** Aiming crosshair for placing a placemark, with a casing so it shows on any background. */
+/** Aiming crosshair for placing a point, with a casing so it shows on any background. */
 fun DrawScope.drawCrosshair(c: Offset) {
     val arm = 18f * density
     val gap = 5f * density

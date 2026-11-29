@@ -48,7 +48,7 @@ import java.time.ZoneId
 
 /**
  * The name, with names used more than once offered below it as you type (most used first).
- * A default name ([placeholder], e.g. "Placemark 3") isn't in the field but shown greyed in
+ * A default name ([placeholder], e.g. "Point 3") isn't in the field but shown greyed in
  * it, so one tap and typing gives your own; left empty, the default is kept.
  */
 @OptIn(ExperimentalMaterial3Api::class)

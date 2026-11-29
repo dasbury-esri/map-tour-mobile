@@ -30,7 +30,7 @@ class FormatsAndExportTest {
     }
 
     private val features = listOf(
-        Feature(type = FeatureType.POINT, name = "Camp <1>", description = "Water & shade", points = listOf(LatLon(49.0, -123.0)), color = 0xFFE53935.toInt()),
+        Feature(type = FeatureType.POINT, name = "Camp <1>", notes = "Water & shade", points = listOf(LatLon(49.0, -123.0)), color = 0xFFE53935.toInt()),
         Feature(type = FeatureType.LINE, name = "Trail", points = listOf(LatLon(49.0, -123.0), LatLon(49.1, -123.1)), color = 0xFF1E88E5.toInt()),
         Feature(type = FeatureType.AREA, name = "Lake", points = listOf(LatLon(49.0, -123.0), LatLon(49.1, -123.0), LatLon(49.1, -123.1)), color = 0xFF43A047.toInt()),
     )

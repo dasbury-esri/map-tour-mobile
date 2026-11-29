@@ -296,7 +296,7 @@ fun MapListScreen(
         val orphans = remember(map.id) { onlyOnMap(map.id) }
         ConfirmDeleteDialog(
             title = "Delete map?",
-            text = "\"${map.name}\" and its placemarks will be removed from this device." + when (orphans) {
+            text = "\"${map.name}\" and its features will be removed from this device." + when (orphans) {
                 0 -> ""
                 1 -> " 1 item from Tracks is only on this map. It will stay in Tracks."
                 else -> " $orphans items from Tracks are only on this map. They'll stay in Tracks."
