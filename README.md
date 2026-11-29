@@ -10,11 +10,11 @@ Maps, GPS and tracks work with no connection. The optional background map (OpenS
 
 - **My Maps**: import geospatial PDFs (several at once) with the file picker, or open one from another app with "Open with" / "Share". Each map shows a thumbnail and how far you are from it. Put maps in folders, and sort by name, distance or date added. *Archive* (in a map's menu) moves a map to the *Archived* section at the bottom of the list, and *Unarchive* brings it back. *Export PDF* (in a map's menu, or the map view's menu) saves the original PDF again, in case you've lost it.
 - **Map view**: pan, pinch zoom, fling and double-tap zoom, with sharp re-rendering at any zoom level. Shows a GPS dot with an accuracy circle and compass heading (grey when the GPS fix is old), a coordinate readout, a scale bar, and an "off map" distance with direction. Tap the locate button once to follow your position, and again for compass mode, where the map turns with you. If you're standing on a different imported map, the app offers to open it.
-- **Track recording**: record a track that keeps going with the screen off, pause and resume it, and see distance, time and ascent. Moving while paused, or continuing a track somewhere else, starts a new segment: the gap isn't counted or drawn, and GPX export writes each segment as its own `trkseg`. Tracks belong to no one map: each is added to a *Recorded tracks* layer as soon as it starts, shows on every map it crosses, keeps each point's time and elevation (exported to GPX), and can be continued later. A track being recorded is a track like any other: it's listed with the others (marked *Recording* or *Paused*), and can be renamed, recoloured, hidden or deleted while it records. Tapping a track, or the recording bar, opens its sheet: distance, time and ascent, pause and stop while it records, download, continue, and the maps it crosses to view it on. Stop asks once, and offers to name a new track; a track stopped before it has any points is removed. Starting or continuing a track while another is recording or paused asks before stopping that one. Recording can be paused or stopped from any map, from *Tracks* in My Maps (which lists every track, including any no map shows, each with its own show/hide box and menu), or from its notification. Resuming far from where a track was paused asks first. An unfinished track is recovered if the app is closed.
+- **Track recording**: record a track that keeps going with the screen off, pause and resume it, and see distance, time and ascent. Moving while paused, or continuing a track somewhere else, starts a new segment: the gap isn't counted or drawn, and GPX export writes each segment as its own `trkseg`. Tracks recorded in the app currently belong to no one map: each is added to a *Recorded tracks* layer as soon as it starts, shows on every map it reaches, keeps each point's time and elevation (exported to GPX), and can be continued later. A track being recorded is a track like any other: it's listed with the others (marked *Recording* or *Paused*), and can be renamed, recoloured, hidden or deleted while it records. Tapping a track, or the recording bar, opens its sheet: distance, time and ascent, pause and stop while it records, download, continue, and the maps it crosses to view it on. Stop asks once, and offers to name a new track; a track stopped before it has any points is removed. Starting or continuing a track while another is recording or paused asks before stopping that one. Recording can be paused or stopped from any map, from *Tracks* in My Maps (which lists every track, including any no map shows, each with its own show/hide box and menu), or from its notification. Resuming far from where a track was paused asks first. An unfinished track is recovered if the app is closed.
 - **Long press** on the map marks the spot with a crosshair and offers *Copy* (its coordinates), *Find route* (along trails from where you are) and *Add point*.
-- **Go to a placemark**: from a placemark's editor, *Navigate* finds the way along trails when the map has them and you're on it. Otherwise it gives the distance and bearing, with an arrow and a line on the map.
-- **Search / go to**: type coordinates in any supported format, or part of a placemark's name or notes.
-- **Adding points, lines and areas**: tap *+*. *Point* places a marker with the crosshair, which starts at your position; *Line* and *Area* are drawn by tapping points, with their length or area shown as you go. Each has a name, notes and a colour (lines and areas also an opacity, 50% unless changed), and you can copy a point's coordinates. A point can also have an icon: any emoji, shown in its pin. The icons you've used most recently are a tap away in its sheet, and KML export keeps them. They're listed under *Layers*.
+- **Go to a feature**: from a feature's sheet, *Navigate* finds the way along trails when the map has them and you're on it. Otherwise it gives the distance and bearing, with an arrow and a line on the map.
+- **Search / go to**: type coordinates in any supported format, or part of a feature's name or notes.
+- **Adding points, lines and areas**: tap *+*. *Point* places a pin with the crosshair, which starts at your position; *Line* and *Area* are drawn by tapping points, with their length or area shown as you go. Each has a name, notes and a colour (lines and areas also an opacity, 50% unless changed), and you can copy a point's coordinates. A point can also have an icon: any emoji, shown in its pin. The icons you've used most recently are a tap away in its sheet, and KML export keeps them. They're listed under *Layers*.
 - **Navigate**: tap points to measure the way between them, along trails (the default) or straight (*Distance*), and save it as a line.
 - **Trail distance**: *Navigate → Trails* measures the walk between the points along trails, taking the shortest way. The trails are the lines in the PDF's own layers named like trails, paths or roads, imported layers you turn on with the hiking button under *Layers* (choosing which KML folders count), single lines with *Use as trail* in their sheet, and trails you add. Lines are joined where they cross or end within 10 m of each other; parts with no trail are measured straight and shown dashed.
 - **Route limits**: the app doesn't account for real-world conditions or safety. Routes are based on map lines and may not be optimal or traversable. Trail maps may be inaccurate, so distance estimates may also be inaccurate. The app says so the first time you use Navigate, and under *Settings*.
@@ -60,11 +60,13 @@ The signing material lives outside the repo:
 
 The build looks first for a copy of `release.keystore` and `credentials.env` in the project root, then in that folder. Both are gitignored. To use another location, pass `-PgeoTrailMaps.signingDir=...` or set `GEO_TRAIL_MAPS_SIGNING_DIR`.
 
-**Keep a backup of that folder, and update it whenever the key or credentials change.** Android identifies an app by its signing key. If you lose the key, no future build can install over an existing one, and the only fix is to uninstall and reinstall, which deletes all imported maps and placemarks.
+**Keep a backup of that folder, and update it whenever the key or credentials change.** Android identifies an app by its signing key. If you lose the key, no future build can install over an existing one, and the only fix is to uninstall and reinstall, which deletes all imported maps and features.
 
 If the build can't find the key, `assembleRelease` fails at `preReleaseBuild`. An APK signed with any other key can't update an existing install (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`), so check the certificate fingerprint above before publishing. Debug builds don't need the key.
 
 ## Code layout
+
+The terms used in the app and the code (Map, Feature, Track, Trail, Route, Layer, …) are defined in [GLOSSARY.md](GLOSSARY.md).
 
 ```
 app/src/main/java/org/geotrailmaps/
@@ -72,7 +74,7 @@ app/src/main/java/org/geotrailmaps/
   geo/GeoPdfParser.kt       reads georeferencing: ISO 32000 /VP+/Measure and OGC /LGIDict
   geo/GeoReference.kt       page <-> lat/lon transform, neatline, distance from map
   geo/GeoMath.kt            homography fit, local transverse Mercator, UTM, geodesy
-  geo/TrailNetwork.kt       walkable lines joined into a network; shortest routes along it
+  geo/TrailNetwork.kt       trails joined where they meet; shortest routes along them
   geo/PdfLayerLines.kt      stroked lines in the PDF, with how they're drawn, or of named layers (e.g. "Trails")
   ui/map/MapLines.kt        the PDF's lines that can be picked as trails
   render/PdfPageRenderer.kt Android PdfRenderer wrapper (renders page regions)
@@ -87,7 +89,7 @@ app/src/main/java/org/geotrailmaps/
   ui/map/MapScreen.kt       map screen layout: top bar, status line, toolbar, measure panel
   ui/map/MapView.kt         pan/zoom canvas
   ui/map/MapOverlay.kt      drawing of location, pins, lines, measurement
-  ui/map/FeatureSheets.kt   placemark editor and feature list
+  ui/map/FeatureSheets.kt   feature sheets and feature list
 ```
 
 To restyle the app, start with `ui/theme/Theme.kt`. Screen layouts are plain Compose in `ui/`.

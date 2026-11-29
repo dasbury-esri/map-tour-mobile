@@ -1,0 +1,101 @@
+# Geo Trail Maps
+
+An offline viewer for georeferenced maps used outdoors, with track recording, Features people add or import, and basic navigation.
+
+## Maps
+
+**Map**:
+One imported georeferenced map (today, a geospatial PDF), kept in the Library.
+_Avoid_: PDF, GeoPDF, document
+
+**Library**:
+All the Maps a person has imported, grouped into Folders, with an Archived section. Shown in the UI as "My Maps".
+_Avoid_: Map list, collection
+
+**Folder**:
+A named group of Maps in the Library.
+_Avoid_: Directory, tag
+
+**Map area**:
+The part of a Map's page that is actually mapped, inside its neatline. Being "on a Map" means being in its Map area.
+_Avoid_: Bounds, extent
+
+**Basemap**:
+Online tiles drawn under and around a Map, so you can see past its edges.
+_Avoid_: Background map (outside the Settings label)
+
+**Map line**:
+A line that is part of a Map's own picture, as opposed to a Line someone added on top. Picking one makes a new Line from it.
+_Avoid_: Printed line, PDF line, artwork, visible line
+
+## Features and layers
+
+**Feature**:
+Anything a person draws, records or imports onto Maps. Every Feature has a shape: a point, a line or an area.
+_Avoid_: Placemark, marker, object
+
+**Point**:
+A Feature whose shape is a single spot. Drawn as a pin. (Lowercase "point" is just geometry.)
+_Avoid_: Placemark, waypoint, marker
+
+**Line**:
+A Feature whose shape is a line and that means nothing more. A saved Route becomes a Line.
+_Avoid_: Path, polyline
+
+**Area**:
+A Feature whose shape is a closed area.
+_Avoid_: Polygon, region
+
+**Track**:
+A Feature that is a record of where someone went, and usually when: a line, with times where known. Recorded in the app or imported; recorded Tracks always have times.
+_Avoid_: Recording, trip, log
+
+**Position**:
+Where the device was at a moment, as GPS reported it, with its accuracy. A Track is made of recorded Positions; "your position" is the latest one.
+_Avoid_: Fix, GPS point, location
+
+**Track segment**:
+One unbroken part of a Track. A Track is a single Track segment unless it has gaps, which aren't counted or drawn, such as a pause with movement or continuing the Track from elsewhere.
+
+**Layer**:
+A named group of Features that can be shown, hidden, exported or deleted together.
+_Avoid_: Folder, collection
+
+**Default layer**:
+The Map layer that every Map has, holding the Features drawn on that Map. Shown in the UI as "My features".
+
+**Map layer**:
+A Layer kept with one Map and shown only there.
+
+**Global layer**:
+A Layer kept with no one Map, shown on every Map its Features reach or come near, erring toward showing.
+_Avoid_: Shared layer, all-maps layer
+
+## Trails and finding the way
+
+**Trail**:
+A Line or Map line that Routes go along. Usually it stands for a real trail on the ground, but it can be any traversable line, such as a shortcut someone walked. Map lines in a Map's own trail, path or road layers are Trails from the start.
+_Avoid_: Path, walkable line, traversable line ("impassable" is reserved for barriers, which don't exist yet)
+
+**Junction**:
+Where Trails meet or nearly meet, so a Route can turn from one to another.
+_Avoid_: Node, intersection
+
+**Route**:
+A way someone could go between Stops, along Trails, going straight across any Off-trail parts.
+_Avoid_: Directions, path
+
+**Stop**:
+A point a Route starts from, goes through, or ends at.
+_Avoid_: Waypoint, destination
+
+**Leg**:
+The part of a Route between two consecutive Stops, or of a Distance between two of its points.
+_Avoid_: Segment, section
+
+**Off-trail**:
+A part of a Route with no Trail, measured straight and drawn dashed.
+
+**Distance**:
+A straight-line measure between points, with its bearing.
+_Avoid_: Measurement, straight route
