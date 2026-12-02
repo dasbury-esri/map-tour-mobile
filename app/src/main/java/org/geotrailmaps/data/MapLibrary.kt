@@ -344,6 +344,20 @@ class MapLibrary(private val context: Context) {
         return true
     }
 
+    /**
+     * Whether feature [id] is in the global layers or on any map; maps not opened since the app
+     * started are checked in their files. Reads storage, so call it off the main thread. True
+     * when unsure (a file that can't be read), so nothing is cleaned up by mistake.
+     */
+    fun isStored(id: String): Boolean {
+        if (_global.value.features.any { it.id == id }) return true
+        return _maps.value.any { m ->
+            features[m.id]?.features?.any { it.id == id }
+                ?: featuresFile(m.id).takeIf { it.exists() }?.let { f -> runCatching { f.readText().contains("\"$id\"") }.getOrDefault(true) }
+                ?: false
+        }
+    }
+
     fun delete(id: String) {
         File(root, id).deleteRecursively()
         features.remove(id)

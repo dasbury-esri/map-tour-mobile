@@ -10,6 +10,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableLongStateOf
+import org.geotrailmaps.track.RawPositions
 import org.geotrailmaps.track.TrackRecorder
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -172,6 +173,7 @@ import org.geotrailmaps.data.Units
 import org.geotrailmaps.ui.RouteNoticeDialog
 import org.geotrailmaps.ui.ExportDialog
 import org.geotrailmaps.ui.exportAndShare
+import org.geotrailmaps.ui.exportRawPositionsAndShare
 import org.geotrailmaps.data.overlaps
 import org.geotrailmaps.geo.GeoReference
 import org.geotrailmaps.geo.Geodesy
@@ -663,6 +665,11 @@ private fun MapContent(
 
     fun export(name: String, features: List<Feature>, layers: List<FeatureLayer>, kml: Boolean, failed: String) = scope.launch {
         val written = exportAndShare(context, name, features, layers, kml) { replaceMessage(it, "Share", SnackbarDuration.Long) }
+        if (!written) showMessage(failed)
+    }
+
+    fun exportRaw(name: String, trackId: String, failed: String) = scope.launch {
+        val written = exportRawPositionsAndShare(context, name, trackId) { replaceMessage(it, "Share", SnackbarDuration.Long) }
         if (!written) showMessage(failed)
     }
 
@@ -1407,6 +1414,7 @@ private fun MapContent(
         val track = session.features.firstOrNull { it.id == id } ?: return@let
         val layers = session.layers.filter { it.id == track.layerId }
         val isTrack = track.isTrack
+        val hasRaw = remember(id) { RawPositions.exists(id) }
         ExportDialog(
             defaultName = track.name,
             features = listOf(track),
@@ -1419,6 +1427,10 @@ private fun MapContent(
                 export(name, chosen, layers, kml, "Couldn't export \"${track.name}\". Storage may be full.")
             },
             onDismiss = { exportingFeature = null },
+            onDownloadRaw = if (hasRaw) ({ name ->
+                exportingFeature = null
+                exportRaw(name, id, "Couldn't export the raw GPS positions of \"${track.name}\". Storage may be full.")
+            }) else null,
         )
     }
 

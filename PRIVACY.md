@@ -6,7 +6,7 @@ Geo Trail Maps has no accounts, analytics, advertising or crash reporting. The d
 
 ## Location
 
-The app uses your device's location to show where you are on a map and, when you record, to build a track. Recording continues in the background until you stop it, with a notification shown if notifications are allowed for the app. Location is processed on your device and is never sent to the developer. Recorded tracks are stored like your other data (see below), so Android backup and files you export can include them.
+The app uses your device's location to show where you are on a map and, when you record, to build a track. Recording continues in the background until you stop it, with a notification shown if notifications are allowed for the app. Location is processed on your device and is never sent to the developer. Recorded tracks are stored like your other data (see below), so Android backup and files you export can include them. With each recorded track the app also keeps every position GPS reported while it recorded, including those left out of the track, with their accuracy, speed and bearing. They're stored and backed up the same way, leave your device only if you export a track's raw GPS positions, and are removed after you delete the track.
 
 ## Data stored on your device
 
