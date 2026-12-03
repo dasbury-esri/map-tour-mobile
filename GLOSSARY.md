@@ -20,6 +20,10 @@ _Avoid_: Directory, tag
 The part of a Map's page that is actually mapped, inside its neatline. Being "on a Map" means being in its Map area.
 _Avoid_: Bounds, extent
 
+**Off-map area**:
+A Map with no file of its own, for somewhere no Map covers: just the Basemap, around where it was made. It's kept in the Library (named for the day) once anything is added to it, and its Map area grows to take in what's added.
+_Avoid_: Blank map, empty map
+
 **Basemap**:
 Online tiles drawn under and around a Map, so you can see past its edges.
 _Avoid_: Background map (outside the Settings label)
@@ -68,7 +72,7 @@ The Map layer that every Map has, holding the Features drawn on that Map. Shown 
 A Layer kept with one Map and shown only there.
 
 **Global layer**:
-A Layer kept with no one Map, shown on every Map its Features reach or come near, erring toward showing.
+A Layer kept with no one Map, shown on every Map its Features reach or come near, erring toward showing, and past any Map's edge wherever its Features are.
 _Avoid_: Shared layer, all-maps layer
 
 ## Trails and finding the way

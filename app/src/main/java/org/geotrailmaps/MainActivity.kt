@@ -41,7 +41,9 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import org.geotrailmaps.data.ImportException
+import org.geotrailmaps.data.MapEntry
 import org.geotrailmaps.data.MapLibrary
+import org.geotrailmaps.data.offMapEntry
 import org.geotrailmaps.data.Settings
 import org.geotrailmaps.geo.LatLon
 import org.geotrailmaps.location.LocationTracker
@@ -52,6 +54,7 @@ import org.geotrailmaps.ui.MapListScreen
 import org.geotrailmaps.ui.SettingsScreen
 import org.geotrailmaps.ui.TracksScreen
 import org.geotrailmaps.ui.map.MapScreen
+import org.geotrailmaps.ui.map.STALE_FIX_SECONDS
 import org.geotrailmaps.ui.theme.AppTheme
 
 class App : Application() {
@@ -156,6 +159,11 @@ private fun AppRoot(app: App, incoming: MutableStateFlow<Uri?>) {
     var focus by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showTracks by rememberSaveable { mutableStateOf(false) }
+    /**
+     * An off-map area opened from My Maps and not named yet: open while [openMapId] is its id.
+     * It's in the library once something is added to it.
+     */
+    var offMap by remember { mutableStateOf<MapEntry?>(null) }
     LaunchedEffect(Unit) {
         app.library.takeStartupNotice()?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
         if (TrackRecorder.takeRecoveredFlag()) {
@@ -245,7 +253,9 @@ private fun AppRoot(app: App, incoming: MutableStateFlow<Uri?>) {
     val location by app.tracker.location.collectAsState()
     val units by app.settings.units.collectAsState()
     val mapSort by app.settings.mapSort.collectAsState()
-    val openEntry = maps.find { it.id == openMapId }
+    val openEntry = maps.find { it.id == openMapId } ?: offMap?.takeIf { it.id == openMapId }
+    // Left without being named: nothing was added, so there's nothing to keep.
+    LaunchedEffect(openMapId) { if (offMap?.id != openMapId) offMap = null }
 
     when {
         showSettings -> SettingsScreen(app.settings, onBack = { showSettings = false })
@@ -284,6 +294,15 @@ private fun AppRoot(app: App, incoming: MutableStateFlow<Uri?>) {
             importing = importing,
             snackbar = snackbar,
             onImport = { picker.launch(arrayOf("application/pdf", "application/octet-stream")) },
+            onOffMap = {
+                // An old fix would put the area somewhere you were, not where you are.
+                val fix = location?.takeIf { (SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos) / 1e9 <= STALE_FIX_SECONDS }
+                when {
+                    !hasLocationPermission -> requestLocationPermission()
+                    fix == null -> scope.launch { snackbar.showSnackbar("Waiting for GPS… An off-map area starts where you are.") }
+                    else -> offMapEntry(LatLon(fix.latitude, fix.longitude)).let { offMap = it; openMapId = it.id }
+                }
+            },
             onOpen = { openMapId = it },
             onTracks = { showTracks = true },
             onlyOnMap = app.library::onlyOnMap,
