@@ -109,11 +109,13 @@ fun ExportDialog(
                                     selected = format == f || f == GPX && format == RAW && !raw,
                                     onClick = { format = f },
                                     shape = SegmentedButtonDefaults.itemShape(i, formats.size),
+                                    // No check mark: three labels have to fit on a small phone.
+                                    icon = {},
                                 ) { Text(label, maxLines = 1) }
                             }
                         }
                         if (raw) Text(
-                            "Every GPS position while it recorded, including those left out of the track, with accuracy, speed and bearing (CSV).",
+                            "Every GPS position taken while this track recorded, including those left out of it, with accuracy, speed and bearing (CSV).",
                             style = MaterialTheme.typography.bodySmall,
                         )
                         if (features.size > 1 && !raw) {
