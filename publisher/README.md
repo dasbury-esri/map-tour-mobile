@@ -41,6 +41,11 @@ alternatively pass an offset such as `--photo-tz -08:00`.
      ArcGIS Pro's Smooth Line (PAEK). On the one track tested, 30 came within
      0.2 m on average of Pro's PAEK 30 m line. Places are never moved by
      smoothing.
+   - `--place-scale 10000` (the default, and the builder's own default) is
+     the scale each place opens at. It is also the closest the tour's opening
+     view zooms in. The opening view fits the whole track and every place, but
+     never closer than about 1:10,000. Use a smaller number to allow closer
+     views.
    - `--move NAME=LAT,LON` or `--move NAME=@HH:MM` puts a place somewhere
      else. `NAME` is a photo file name, or a place title. `@HH:MM` is where the
      track was at that local time (`--photo-tz`) on the trip's date; the place

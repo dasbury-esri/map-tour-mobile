@@ -83,7 +83,11 @@ class FixtureShape(unittest.TestCase):
 
     def test_tour_node_keys(self):
         mine, theirs = self.of_type(self.doc, "tour")[0]["data"], self.of_type(self.fx, "tour")[0]["data"]
-        self.assertEqual(mine.keys(), theirs.keys())
+        published = json.loads((FIXTURE_DIR.parent / "s3-first-publish-2026-12-03" / "data.json").read_text())
+        builder = self.of_type(published, "tour")[0]["data"]
+        self.assertLessEqual(set(theirs), set(mine))
+        self.assertEqual(set(mine), set(builder))  # exactly what the builder saves on publish
+        self.assertEqual(mine["accentColor"], builder["accentColor"])
         for k in ("type", "subtype", "narrativePanelPosition", "narrativePanelSize"):
             self.assertEqual(mine[k], theirs[k], k)
 
@@ -175,7 +179,11 @@ class WebMapBasemapFixture(unittest.TestCase):
             doc = build_story(load_gpx(Path(d) / "t.gpx"), webmap_item_id="8829db8eaad34345b4403b074f14c24d",
                               seed=4).draft
         tm = next(n for n in doc["nodes"].values() if n["type"] == "tour-map")["data"]
-        self.assertEqual(set(tm), set(fx_tm))
+        published = json.loads((FIXTURE_DIR.parent / "s3-first-publish-2026-12-03" / "data.json").read_text())
+        pub_tm = next(n for n in published["nodes"].values() if n["type"] == "tour-map")["data"]
+        self.assertLessEqual(set(fx_tm), set(tm))
+        self.assertEqual(set(tm), set(pub_tm))
+        self.assertEqual(tm["defaultScale"], pub_tm["defaultScale"])
         self.assertEqual(tm["mode"], fx_tm["mode"])
         self.assertEqual(tm["basemap"]["type"], fx_tm["basemap"]["type"])
         wm = doc["resources"][tm["basemap"]["value"]]
@@ -217,6 +225,33 @@ class MapViewerShape(unittest.TestCase):
         need = set(self.ref["storymap_drafts"]["keywords_on_all"])
         have = {k.split(":")[0] for k in cli.STORY_DRAFT_KEYWORDS}
         self.assertEqual(have, need)
+
+
+class InitialView(unittest.TestCase):
+    """The track web map opens on the trip, never zoomed in past about 1:10,000."""
+
+    def test_extent_covers_trip_and_matches_s1b_form(self):
+        s1b = json.loads((FIXTURE_DIR.parent / "s1b-guided-tour-webmap-2026-12-03" / "webmap" / "data.json").read_text())
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "t.gpx").write_text(GTM_GPX)
+            wm = build_story(load_gpx(Path(d) / "t.gpx"), seed=6).webmap["data"]
+        tg = wm["initialState"]["viewpoint"]["targetGeometry"]
+        self.assertEqual(set(tg), set(s1b["initialState"]["viewpoint"]["targetGeometry"]))
+        # Every track vertex lies inside the extent.
+        for f in wm["operationalLayers"][0]["featureCollection"]["layers"][0]["featureSet"]["features"]:
+            for path in f["geometry"]["paths"]:
+                for x, y in path:
+                    self.assertTrue(tg["xmin"] <= x <= tg["xmax"] and tg["ymin"] <= y <= tg["ymax"])
+
+    def test_single_place_is_not_zoomed_in_too_far(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "t.gpx").write_text(GTM_GPX)
+            trip = load_gpx(Path(d) / "t.gpx")
+        trip.places = trip.places[:1]
+        trip.lines = [type(trip.lines[0])("dot", [[(trip.places[0].lon, trip.places[0].lat)] * 2])]
+        tg = build_story(trip, seed=7).webmap["data"]["initialState"]["viewpoint"]["targetGeometry"]
+        # 1:10,000 over 800 px at 96 dpi is 2,116.7 m of ground; at 32.71 N that is about 2,515.6 Web Mercator units.
+        self.assertGreaterEqual(tg["xmax"] - tg["xmin"], 2515)
 
 
 class Gpx(unittest.TestCase):

@@ -44,7 +44,10 @@ reference is confirmed against the builder (S1b fixture). Optional `--smooth-tra
 added on the owner's request. The owner's first real publish (2026-12-03) made a
 story and web map, but the track layer failed to load in Map Viewer and the
 draft's "Open Story" button did nothing. Both causes were found and fixed in
-publisher 0.2.0; the fix still needs a re-run to confirm. Its tests compare the
+publisher 0.2.0. The owner's 0.2.0 run showed the track in Map Viewer and in
+the story; the tour then opened zoomed far out. 0.3.0 adds an opening view
+fitted to the trip (no closer than about 1:10,000) and the two settings the
+builder adds when it publishes. That fix is untested in ArcGIS Online. Its tests compare the
 generated story with the S1 fixture and run the upload against a fake server;
 it has not yet been run against ArcGIS Online. No app code has been written.
 

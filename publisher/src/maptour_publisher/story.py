@@ -30,6 +30,9 @@ from .trip import Trip
 
 MAX_PLACES = 100          # builder limit for a tour built from places
 MAX_IMAGES_PER_PLACE = 5  # builder limit for media per place
+# The builder writes defaultScale 10000 into a tour map when it publishes (story
+# efe8ae1048ae4489a12b57ac23455b85, 2026-12-03); places open at this scale.
+DEFAULT_PLACE_SCALE = 10000
 
 WEBMAP_ITEM_PLACEHOLDER = "{{WEBMAP_ITEM_ID}}"
 
@@ -85,7 +88,7 @@ def _paragraphs(description: str) -> list[str]:
 
 def build_story(trip: Trip, *, title: str | None = None, byline: str = "",
                 webmap_item_id: str | None = None, include_track_webmap: bool = True,
-                smooth_m: float = 0,
+                smooth_m: float = 0, place_scale: int = 10000,
                 seed: int | None = None) -> StoryBuild:
     """Return the draft story, the optional track web map and the photo uploads.
 
@@ -165,11 +168,12 @@ def build_story(trip: Trip, *, title: str | None = None, byline: str = "",
             place["media"] = car_id
         tour_places.append(place)
 
-    tour_map_data: dict = {"geometries": geometries, "mode": "2d"}
+    tour_map_data: dict = {"geometries": geometries, "mode": "2d", "defaultScale": place_scale}
     webmap = None
     basemap_item = webmap_item_id
     if not basemap_item and include_track_webmap and trip.lines:
-        webmap = build_track_webmap(trip, title=f"{title} — track", smooth_m=smooth_m)
+        webmap = build_track_webmap(trip, title=f"{title} — track", smooth_m=smooth_m,
+                                    min_scale=place_scale)
         basemap_item = WEBMAP_ITEM_PLACEHOLDER
     elif trip.lines and not include_track_webmap and not webmap_item_id:
         warnings.append("the track is not shown: no web map was requested")
@@ -184,7 +188,8 @@ def build_story(trip: Trip, *, title: str | None = None, byline: str = "",
     tour_id = ids.node()
     nodes[tour_id] = {"type": "tour", "data": {
         "type": "guided-tour", "subtype": "map-focused", "narrativePanelPosition": "start",
-        "places": tour_places, "narrativePanelSize": "small", "map": tour_map_id}}
+        "places": tour_places, "narrativePanelSize": "small", "map": tour_map_id,
+        "accentColor": "accentColor1"}}
 
     credits_id = ids.node()
     nodes[credits_id] = {"type": "credits", "children": []}
@@ -217,7 +222,27 @@ def trip_extent(trip: Trip) -> tuple[float, float, float, float]:
     return min(xs), min(ys), max(xs), max(ys)
 
 
-def build_track_webmap(trip: Trip, *, title: str, smooth_m: float = 0) -> dict:
+def initial_extent(trip: Trip, min_scale: int) -> dict:
+    """Web Mercator extent around every place and line, padded 10% a side.
+
+    Never smaller than a 1:`min_scale` view of about 800 pixels, so a single
+    place or a short walk does not open zoomed in further than that.
+    """
+    xmin, ymin, xmax, ymax = trip_extent(trip)
+    (x0, y0), (x1, y1) = _to_web_mercator(xmin, ymin), _to_web_mercator(xmax, ymax)
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    w, h = (x1 - x0) * 1.2, (y1 - y0) * 1.2
+    # Ground metres across 800 px at 96 dpi, in Web Mercator units (stretched by 1/cos(lat)).
+    stretch = 1 / math.cos(math.radians((ymin + ymax) / 2))
+    min_span = min_scale * 0.0254 / 96 * 800 * stretch
+    w, h = max(w, min_span), max(h, min_span)
+    return {"spatialReference": {"wkid": 102100, "latestWkid": 3857},
+            "xmin": round(cx - w / 2, 2), "ymin": round(cy - h / 2, 2),
+            "xmax": round(cx + w / 2, 2), "ymax": round(cy + h / 2, 2)}
+
+
+def build_track_webmap(trip: Trip, *, title: str, smooth_m: float = 0,
+                       min_scale: int = DEFAULT_PLACE_SCALE) -> dict:
     """A web map with a topographic basemap and the trip's lines as a feature collection.
 
     `smooth_m` > 0 smooths each drawn line (geom.smooth_line); places are not moved.
@@ -258,8 +283,10 @@ def build_track_webmap(trip: Trip, *, title: str, smooth_m: float = 0) -> dict:
                 "url": "https://services.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer",
                 "visibility": True, "opacity": 1}]},
             "spatialReference": sr,
+            # Same form as the builder-made web map in the S1b fixture.
+            "initialState": {"viewpoint": {"targetGeometry": initial_extent(trip, min_scale)}},
             "authoringApp": "map-tour-mobile",
-            "authoringAppVersion": "0.2",
+            "authoringAppVersion": "0.3",
             "version": "2.38",
         },
     }

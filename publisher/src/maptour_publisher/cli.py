@@ -81,7 +81,8 @@ def cmd_trip(args) -> int:
 def cmd_maptour(args) -> int:
     trip, matches = _load_and_match(args)
     build = build_story(trip, title=args.title, byline=args.byline, webmap_item_id=args.webmap,
-                        include_track_webmap=not args.no_track, smooth_m=args.smooth_track)
+                        include_track_webmap=not args.no_track, smooth_m=args.smooth_track,
+                        place_scale=args.place_scale)
     out: Path = args.out
     if out.exists() and any(out.iterdir()):
         print(f"error: {out} exists and is not empty", file=sys.stderr)
@@ -214,6 +215,9 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--no-track", action="store_true", help="do not generate a track web map")
     sp.add_argument("--smooth-track", type=float, default=0, metavar="METRES",
                     help="smooth the drawn track over this many metres (e.g. 30); default: no smoothing")
+    sp.add_argument("--place-scale", type=int, default=10000, metavar="SCALE",
+                    help="scale each place opens at, and the closest the opening view zooms in "
+                         "(default 10000 = 1:10,000, the builder's own default)")
     sp.add_argument("--publish", action="store_true", help="create the items in ArcGIS Online")
     sp.add_argument("--portal", default=DEFAULT_PORTAL, help=f"portal URL (default {DEFAULT_PORTAL})")
     sp.add_argument("--username", help="ArcGIS username (ignored when ARCGIS_TOKEN is set)")
