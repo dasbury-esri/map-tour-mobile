@@ -93,7 +93,7 @@ jobs:
         shell: bash
         run: |
           if [[ -z "$KEYSTORE_BASE64" || -z "$CREDENTIALS_ENV" ]]; then
-            echo "Dev signing secrets are missing: run scripts/pathcast-signing-setup.sh on the owner's computer." >&2
+            echo "::error title=Signing secrets missing::Run scripts/pathcast-signing-setup.sh on the owner's computer."
             exit 1
           fi
           signing_dir=$(mktemp -d "$RUNNER_TEMP/signing.XXXXXX")
@@ -101,9 +101,15 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$signing_dir/release.keystore"
           printf '%s\n' "$CREDENTIALS_ENV" > "$signing_dir/credentials.env"
           export GEO_TRAIL_MAPS_SIGNING_DIR="$signing_dir"
-          ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease \
-            -PgeoTrailMaps.releaseVersionCode="$VERSION_CODE" \
-            -PgeoTrailMaps.releaseVersionName="$VERSION_NAME"
+          # On failure, repeat the end of Gradle's output as an error annotation: annotations
+          # can be read through the public API, logs only when signed in.
+          set -o pipefail
+          if ! ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease \
+              -PgeoTrailMaps.releaseVersionCode="$VERSION_CODE" \
+              -PgeoTrailMaps.releaseVersionName="$VERSION_NAME" 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
+            tail -n 60 "$RUNNER_TEMP/gradle.log" | python3 -c 'import sys; t = sys.stdin.read()[-6000:]; print("::error title=Gradle build failed::" + t.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"))'
+            exit 1
+          fi
 
       - name: Check the APK with the SDK's own tools
         env:
