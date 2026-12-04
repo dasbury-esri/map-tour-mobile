@@ -31,6 +31,9 @@ class Place:
     lon: float
     time: datetime | None = None  # aware, UTC
     photos: list[Path] = field(default_factory=list)
+    id: str = ""  # trip-bundle UUID; empty until a bundle is written or read
+    # Per-photo extras from a trip bundle (caption, alt, taken), keyed by the photo path.
+    photo_meta: dict[Path, dict] = field(default_factory=dict)
 
 
 @dataclass
@@ -40,6 +43,8 @@ class TrackLine:
     segments: list[list[tuple[float, float]]]
     # Optional, parallel to `segments`: the UTC time of each point (None where unknown).
     times: list[list[datetime | None]] = field(default_factory=list)
+    id: str = ""
+    kind: str = "track"  # trip bundle: track (GPS), line (drawn) or area
 
 
 @dataclass
@@ -64,7 +69,10 @@ def load_trip(path: Path) -> Trip:
         return load_gpx(path)
     if path.suffix.lower() in (".geojson", ".json"):
         return load_trip_geojson(path)
-    raise ValueError(f"{path}: expected a .gpx or .geojson file")
+    from .bundle import is_bundle, load_bundle
+    if is_bundle(path):
+        return load_bundle(path).trip
+    raise ValueError(f"{path}: expected a .gpx, .geojson, .trip.zip or trip bundle folder")
 
 
 def _local(tag: str) -> str:
@@ -135,20 +143,39 @@ def load_trip_geojson(path: Path) -> Trip:
         p = f.get("properties") or {}
         if g.get("type") == "Point":
             lon, lat = g["coordinates"][:2]
+            photos, meta = [], {}
+            for ph in p.get("photos") or []:
+                # Old trip.geojson: a list of paths. Trip bundle: a list of {path, caption, alt, taken}.
+                rel = ph if isinstance(ph, str) else ph.get("path", "")
+                full = _inside(base, rel)
+                photos.append(full)
+                if isinstance(ph, dict):
+                    meta[full] = {k: v for k, v in ph.items() if k != "path"}
             places.append(Place(
                 title=str(p.get("title") or f"Place {len(places) + 1}"),
                 description=str(p.get("description") or ""),
                 lat=float(lat), lon=float(lon),
                 time=_parse_time(str(p.get("time") or "")),
-                photos=[(base / ph).resolve() for ph in p.get("photos") or []],
+                photos=photos, id=str(p.get("id") or ""), photo_meta=meta,
             ))
-        elif g.get("type") == "LineString":
+        elif g.get("type") in ("LineString", "MultiLineString", "Polygon"):
+            segs = [g["coordinates"]] if g["type"] == "LineString" else g["coordinates"]
+            raw_t = (p.get("coordinateProperties") or {}).get("times")
+            times: list[list[datetime | None]] = []
+            if isinstance(raw_t, list) and raw_t:
+                per_seg = [raw_t] if g["type"] == "LineString" else raw_t
+                times = [[_parse_time(str(t or "")) for t in seg] for seg in per_seg]
             lines.append(TrackLine(str(p.get("name") or f"Line {len(lines) + 1}"),
-                                   [[(float(x), float(y)) for x, y, *_ in g["coordinates"]]]))
-        elif g.get("type") == "MultiLineString":
-            lines.append(TrackLine(str(p.get("name") or f"Line {len(lines) + 1}"),
-                                   [[(float(x), float(y)) for x, y, *_ in seg] for seg in g["coordinates"]]))
+                                   [[(float(x), float(y)) for x, y, *_ in seg] for seg in segs],
+                                   times=times, id=str(p.get("id") or ""),
+                                   kind=str(p.get("kind") or ("area" if g["type"] == "Polygon" else "track"))))
     return Trip(title=str(doc.get("title") or Path(path).stem), places=places, lines=lines)
+
+
+def _inside(base: Path, rel: str) -> Path:
+    """Resolve a relative path from a trip file; absolute paths are allowed only in old trip.geojson."""
+    p = Path(rel)
+    return (p if p.is_absolute() else base / p).resolve()
 
 
 def write_trip_geojson(trip: Trip, path: Path) -> None:

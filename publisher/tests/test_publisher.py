@@ -540,6 +540,91 @@ class PublishAgainstFakeServer(unittest.TestCase):
 
 
 
+class TripBundle(unittest.TestCase):
+    """Trip bundle v1 (docs/trip-bundle-v1.md): write, read back, and refuse bad bundles."""
+
+    def _trip(self, d: Path):
+        (d / "t.gpx").write_text(GTM_GPX)
+        trip = load_gpx(d / "t.gpx")
+        trip.places[0].photos.append(make_jpeg(d / "a.jpg"))
+        return trip
+
+    def test_zip_and_folder_round_trip(self):
+        from maptour_publisher.bundle import load_bundle, write_bundle
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            for out in (d / "w.trip.zip", d / "wdir"):
+                trip = self._trip(d)
+                self.assertEqual(write_bundle(trip, out, title="Walk", webmap_item_id="a" * 32), [])
+                b = load_bundle(out)
+                self.assertEqual(b.manifest["format"], "trip-bundle")
+                self.assertEqual(b.manifest["version"], 1)
+                self.assertEqual(b.manifest["webmap_item_id"], "a" * 32)
+                self.assertEqual(b.trip.title, "Walk")
+                self.assertEqual([p.title for p in b.trip.places], [p.title for p in trip.places])
+                self.assertEqual([p.time for p in b.trip.places], [p.time for p in trip.places])
+                self.assertEqual(b.trip.places[0].photos[0].read_bytes(), (d / "a.jpg").read_bytes())
+                self.assertEqual(b.trip.lines[0].segments, trip.lines[0].segments)
+                self.assertEqual(b.trip.lines[0].times, trip.lines[0].times)
+                self.assertEqual([p.id for p in b.trip.places], [p.id for p in trip.places])
+
+    def test_ids_are_stable_across_exports(self):
+        from maptour_publisher.bundle import write_bundle
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            ids = []
+            for n in (1, 2):
+                write_bundle(self._trip(d), d / f"b{n}")
+                doc = json.loads((d / f"b{n}" / "trip.geojson").read_text())
+                ids.append([f["properties"]["id"] for f in doc["features"]])
+        self.assertEqual(ids[0], ids[1])
+        self.assertEqual(len(set(ids[0])), len(ids[0]))
+
+    def test_refuses_unknown_version_and_escaping_paths(self):
+        import zipfile
+        from maptour_publisher.bundle import BundleError, load_bundle, write_bundle
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            write_bundle(self._trip(d), d / "b")
+            m = json.loads((d / "b" / "manifest.json").read_text())
+            (d / "b" / "manifest.json").write_text(json.dumps(dict(m, version=2)))
+            with self.assertRaises(BundleError):
+                load_bundle(d / "b")
+            (d / "b" / "manifest.json").write_text(json.dumps(m))
+            doc = json.loads((d / "b" / "trip.geojson").read_text())
+            doc["features"][0]["properties"]["photos"] = [{"path": "photos/../../a.jpg"}]
+            (d / "b" / "trip.geojson").write_text(json.dumps(doc))
+            with self.assertRaises(BundleError):
+                load_bundle(d / "b")
+            with zipfile.ZipFile(d / "evil.trip.zip", "w") as z:
+                z.writestr("manifest.json", json.dumps(m))
+                z.writestr("../outside.txt", "x")
+            with self.assertRaises(BundleError):
+                load_bundle(d / "evil.trip.zip")
+            self.assertFalse((d / "outside.txt").exists())
+
+    def test_missing_photo_is_a_warning(self):
+        from maptour_publisher.bundle import load_bundle, write_bundle
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            write_bundle(self._trip(d), d / "b")
+            (d / "b" / "photos" / "a.jpg").unlink()
+            b = load_bundle(d / "b")
+        self.assertEqual(len(b.warnings), 1)
+        self.assertEqual(b.trip.places[0].photos, [])
+
+    def test_maptour_uses_the_bundle_webmap(self):
+        from maptour_publisher.bundle import write_bundle
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            write_bundle(self._trip(d), d / "w.trip.zip", webmap_item_id="b" * 32)
+            self.assertEqual(cli.main(["maptour", str(d / "w.trip.zip"), "--out", str(d / "build")]), 0)
+            draft = json.loads((d / "build" / "draft.json").read_text())
+            made_webmap = (d / "build" / "webmap.json").exists()
+        self.assertIn("b" * 32, json.dumps(draft))
+        self.assertFalse(made_webmap)
+
+
 class SavedSignIn(unittest.TestCase):
     """Sign in once with a password command; the next run reuses the token; signout forgets it."""
 

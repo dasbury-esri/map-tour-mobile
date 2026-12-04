@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/dasbury-esri/map-tour-mobile/schema/trip-bundle/trip-v1.schema.json",
+  "title": "Trip bundle trip.geojson, version 1",
+  "description": "trip.geojson in a trip bundle: an RFC 7946 FeatureCollection of places and lines. Prose: docs/trip-bundle-v1.md.",
+  "type": "object",
+  "required": ["type", "features"],
+  "properties": {
+    "type": {"const": "FeatureCollection"},
+    "features": {"type": "array", "items": {"oneOf": [{"$ref": "#/$defs/place"}, {"$ref": "#/$defs/line"}]}}
+  },
+  "$defs": {
+    "uuid": {"type": "string", "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"},
+    "time": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "relpath": {"type": "string", "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\\\]+$"},
+    "position": {
+      "type": "array",
+      "prefixItems": [
+        {"type": "number", "minimum": -180, "maximum": 180},
+        {"type": "number", "minimum": -90, "maximum": 90},
+        {"type": "number"}
+      ],
+      "minItems": 2,
+      "maxItems": 3
+    },
+    "photo": {
+      "type": "object",
+      "required": ["path"],
+      "properties": {
+        "path": {"allOf": [{"$ref": "#/$defs/relpath"}, {"pattern": "^photos/"}]},
+        "caption": {"type": "string"},
+        "alt": {"type": "string"},
+        "taken": {"$ref": "#/$defs/time"}
+      }
+    },
+    "place": {
+      "type": "object",
+      "required": ["type", "geometry", "properties"],
+      "properties": {
+        "type": {"const": "Feature"},
+        "geometry": {
+          "type": "object",
+          "required": ["type", "coordinates"],
+          "properties": {"type": {"const": "Point"}, "coordinates": {"$ref": "#/$defs/position"}}
+        },
+        "properties": {
+          "type": "object",
+          "required": ["id", "kind", "title"],
+          "properties": {
+            "id": {"$ref": "#/$defs/uuid"},
+            "kind": {"const": "place"},
+            "title": {"type": "string"},
+            "description": {"type": "string"},
+            "time": {"$ref": "#/$defs/time"},
+            "photos": {"type": "array", "items": {"$ref": "#/$defs/photo"}}
+          }
+        }
+      }
+    },
+    "timeOrNull": {"oneOf": [{"$ref": "#/$defs/time"}, {"type": "null"}]},
+    "line": {
+      "type": "object",
+      "required": ["type", "geometry", "properties"],
+      "properties": {
+        "type": {"const": "Feature"},
+        "geometry": {
+          "oneOf": [
+            {"type": "object", "required": ["type", "coordinates"], "properties": {
+              "type": {"const": "LineString"},
+              "coordinates": {"type": "array", "minItems": 2, "items": {"$ref": "#/$defs/position"}}}},
+            {"type": "object", "required": ["type", "coordinates"], "properties": {
+              "type": {"const": "MultiLineString"},
+              "coordinates": {"type": "array", "minItems": 1, "items": {
+                "type": "array", "minItems": 2, "items": {"$ref": "#/$defs/position"}}}}},
+            {"type": "object", "required": ["type", "coordinates"], "properties": {
+              "type": {"const": "Polygon"},
+              "coordinates": {"type": "array", "minItems": 1, "items": {
+                "type": "array", "minItems": 4, "items": {"$ref": "#/$defs/position"}}}}}
+          ]
+        },
+        "properties": {
+          "type": "object",
+          "required": ["id", "kind"],
+          "properties": {
+            "id": {"$ref": "#/$defs/uuid"},
+            "kind": {"enum": ["track", "line", "area"]},
+            "name": {"type": "string"},
+            "coordinateProperties": {
+              "type": "object",
+              "properties": {
+                "times": {"type": "array", "items": {"oneOf": [
+                  {"$ref": "#/$defs/timeOrNull"},
+                  {"type": "array", "items": {"$ref": "#/$defs/timeOrNull"}}
+                ]}}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -7,7 +7,7 @@ confidential: false
 state: active
 health: green
 priority: 0
-next_action: "Owner test of the publisher: export a real trip as GPX from Geo Trail Maps, run `maptour --publish` with its photos, and check the draft in the StoryMaps builder (track web map, basemap, photos) before Monday 2026-12-07."
+next_action: "Owner: choose the app name and package ID, decide the GitHub account, and turn on Actions for the fork, so S2 (app photo points and trip bundle export) can start."
 updated: 2026-12-03
 extra:
   agents: [copilot-enterprise, claude]
@@ -50,7 +50,10 @@ fitted to the trip (no closer than about 1:10,000) and the two settings the
 builder adds when it publishes. The owner's 0.3.0 run confirmed both: the
 draft's item page offers only Edit Story, and the tour settles at about
 1:10,000 on the place. 0.4.0 remembers the sign-in (username and token, never
-the password) between runs. Its tests compare the
+the password) between runs. The trip bundle format (v1), shared by the app and the
+publisher, is written down in `docs/trip-bundle-v1.md` and
+`schema/trip-bundle/`; the publisher's `trip` command writes bundles and
+`maptour` reads them. Its tests compare the
 generated story with the S1 fixture and run the upload against a fake server;
 it has not yet been run against ArcGIS Online. No app code has been written.
 

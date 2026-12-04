@@ -54,9 +54,16 @@ alternatively pass an offset such as `--photo-tz -08:00`.
      `--move "IMG_20261128_231927Z.jpg=@14:45"`. You can also drag a place
      in the StoryMaps builder after publishing.
 4. **Check or fix photo assignments (optional):**
-   - Run `python3 publisher/run.py trip walk.gpx --photos photos/ --out trip.geojson`.
-   - Edit `photos`, `title` and `description` in `trip.geojson`.
-   - Then build from `trip.geojson` instead of the GPX.
+   - Run `python3 publisher/run.py trip walk.gpx --photos photos/ --out walk-trip/`.
+     This writes a **trip bundle** folder (`docs/trip-bundle-v1.md`): the
+     photos plus `trip.geojson`, `track.gpx` and `manifest.json`.
+     `--out walk.trip.zip` writes the same as one ZIP file, for sharing.
+   - Edit `title`, `description` and the `photos` lists in
+     `walk-trip/trip.geojson`.
+   - Then build from the bundle instead of the GPX:
+     `python3 publisher/run.py maptour walk-trip/ --out build-walk/`.
+   - `--out trip.geojson` still writes the older single file, which refers to
+     the photos where they are.
 5. **Publish:** run the same `maptour` command with `--publish`. It:
    - signs in (asking for a username and password, or using `ARCGIS_TOKEN`);
    - creates the web map and a **draft** story, both private;

@@ -22,6 +22,7 @@ from pathlib import Path
 from . import __version__, credentials
 from .arcgis_rest import DEFAULT_PORTAL, ArcGISClient, ArcGISError
 from .story import WEBMAP_ITEM_PLACEHOLDER, build_story
+from .bundle import BundleError, is_bundle, load_bundle, write_bundle
 from .trip import (add_photo_places, attach_photos_by_time, list_photos, load_trip, move_place,
                    write_trip_geojson)
 
@@ -48,7 +49,14 @@ def _tz(value: str) -> tzinfo:
 
 
 def _load_and_match(args) -> tuple:
-    trip = load_trip(args.trip)
+    args.bundle_manifest = {}
+    if is_bundle(args.trip):
+        b = load_bundle(args.trip)
+        trip, args.bundle_manifest = b.trip, b.manifest
+        for w in b.warnings:
+            print(f"warning: {w}", file=sys.stderr)
+    else:
+        trip = load_trip(args.trip)
     matches = []
     if args.photos:
         matches = attach_photos_by_time(trip, list_photos(args.photos), args.photo_tz,
@@ -71,16 +79,33 @@ def _print_matches(matches) -> None:
 
 def cmd_trip(args) -> int:
     trip, matches = _load_and_match(args)
-    write_trip_geojson(trip, args.out)
     _print_matches(matches)
-    print(f"Wrote {args.out}: {len(trip.places)} places, {len(trip.lines)} lines. "
-          f"Edit titles, descriptions and photo lists there, then run `maptour` on it.")
+    if args.out.suffix.lower() == ".geojson":
+        write_trip_geojson(trip, args.out)
+        print(f"Wrote {args.out}: {len(trip.places)} places, {len(trip.lines)} lines. "
+              f"Edit titles, descriptions and photo lists there, then run `maptour` on it.")
+        return 0
+    try:
+        warnings = write_bundle(trip, args.out, title=args.title,
+                                webmap_item_id=args.webmap or args.bundle_manifest.get("webmap_item_id"),
+                                map_info=args.bundle_manifest.get("map"))
+    except BundleError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    for w in warnings:
+        print(f"warning: {w}", file=sys.stderr)
+    n_ph = sum(len(p.photos) for p in trip.places)
+    print(f"Wrote trip bundle {args.out}: {len(trip.places)} places, {len(trip.lines)} lines, {n_ph} photos.")
     return 0
 
 
 def cmd_maptour(args) -> int:
     trip, matches = _load_and_match(args)
-    build = build_story(trip, title=args.title, byline=args.byline, webmap_item_id=args.webmap,
+    webmap = args.webmap or args.bundle_manifest.get("webmap_item_id")
+    if webmap and not args.webmap:
+        print(f"Using the trip bundle's pre-trip web map {webmap} as the basemap")
+        args.webmap = webmap
+    build = build_story(trip, title=args.title, byline=args.byline, webmap_item_id=webmap,
                         include_track_webmap=not args.no_track, smooth_m=args.smooth_track,
                         place_scale=args.place_scale)
     out: Path = args.out
@@ -215,7 +240,8 @@ def main(argv: list[str] | None = None) -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def common(sp):
-        sp.add_argument("trip", type=Path, help="GPX file (e.g. a Geo Trail Maps export) or trip.geojson")
+        sp.add_argument("trip", type=Path, help="GPX file (e.g. a Geo Trail Maps export), trip.geojson, "
+                                                "or a trip bundle (.trip.zip or folder)")
         sp.add_argument("--photos", type=Path, help="folder of JPEG/PNG photos to match to places by time")
         sp.add_argument("--photo-tz", type=_tz, default=_tz(DEFAULT_TZ),
                         help=f"time zone of photo clocks when the photo has no offset (default {DEFAULT_TZ})")
@@ -227,9 +253,13 @@ def main(argv: list[str] | None = None) -> int:
         sp.add_argument("--no-photo-places", action="store_true",
                         help="leave out photos that match no waypoint, instead of making each its own place")
 
-    sp = sub.add_parser("trip", help="write an editable trip.geojson")
+    sp = sub.add_parser("trip", help="write a trip bundle (folder or .trip.zip) or an editable trip.geojson")
     common(sp)
-    sp.add_argument("--out", type=Path, required=True, help="trip.geojson to write")
+    sp.add_argument("--out", type=Path, required=True,
+                    help="new trip bundle: a folder, or a file ending .trip.zip; "
+                         "or a .geojson file for the older single-file form")
+    sp.add_argument("--title", help="trip title for the bundle manifest (default: the trip name)")
+    sp.add_argument("--webmap", help="pre-trip web map item id to record in the bundle manifest")
     sp.set_defaults(func=cmd_trip)
 
     sp = sub.add_parser("maptour", help="build (and with --publish, create) a guided Map Tour")
@@ -261,7 +291,7 @@ def main(argv: list[str] | None = None) -> int:
     sp.set_defaults(func=cmd_signout)
 
     args = p.parse_args(argv)
-    if args.cmd == "maptour" and args.webmap and len(args.webmap) != 32:
+    if args.cmd in ("maptour", "trip") and args.webmap and len(args.webmap) != 32:
         p.error("--webmap must be a 32-character item id")
     try:
         return args.func(args)

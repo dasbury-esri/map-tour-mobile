@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/dasbury-esri/map-tour-mobile/schema/trip-bundle/manifest-v1.schema.json",
+  "title": "Trip bundle manifest, version 1",
+  "description": "manifest.json at the root of a trip bundle. Prose: docs/trip-bundle-v1.md.",
+  "type": "object",
+  "required": ["format", "version", "title", "created", "creator"],
+  "properties": {
+    "format": {"const": "trip-bundle"},
+    "version": {"const": 1},
+    "title": {"type": "string"},
+    "created": {"$ref": "#/$defs/time"},
+    "creator": {
+      "type": "object",
+      "required": ["name", "version"],
+      "properties": {"name": {"type": "string", "minLength": 1}, "version": {"type": "string", "minLength": 1}}
+    },
+    "map": {
+      "type": "object",
+      "properties": {
+        "name": {"type": "string"},
+        "bounds": {"$ref": "#/$defs/bounds"}
+      }
+    },
+    "webmap_item_id": {"type": "string", "pattern": "^[0-9a-f]{32}$"}
+  },
+  "$defs": {
+    "time": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "bounds": {
+      "type": "array",
+      "prefixItems": [
+        {"type": "number", "minimum": -180, "maximum": 180},
+        {"type": "number", "minimum": -90, "maximum": 90},
+        {"type": "number", "minimum": -180, "maximum": 180},
+        {"type": "number", "minimum": -90, "maximum": 90}
+      ],
+      "minItems": 4,
+      "maxItems": 4
+    }
+  }
+}
