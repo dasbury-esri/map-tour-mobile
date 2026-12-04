@@ -7,7 +7,7 @@ confidential: false
 state: active
 health: green
 priority: 0
-next_action: "Owner on asker: run scripts/pathcast-signing-setup.sh (--dry-run first), then start the PathCast dev APK workflow and install the pre-release (docs/pathcast-dev-builds.md)."
+next_action: "Owner: install PathCast dev 0.9.17-pathcast-dev.2 via Obtainium and confirm it runs alongside Geo Trail Maps; then S2 photo points (title, description, photos with attribution)."
 updated: 2026-12-03
 extra:
   agents: [copilot-enterprise, claude]
