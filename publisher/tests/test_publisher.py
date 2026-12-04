@@ -23,7 +23,7 @@ from helpers import FIXTURE_DIR, GTM_GPX, make_jpeg  # noqa: E402
 from maptour_publisher import cli  # noqa: E402
 from maptour_publisher.exif import read_photo_info  # noqa: E402
 from maptour_publisher.story import WEBMAP_ITEM_PLACEHOLDER, build_story  # noqa: E402
-from maptour_publisher.trip import (add_photo_places, attach_photos_by_time, load_gpx,  # noqa: E402
+from maptour_publisher.trip import (add_photo_places, attach_photos_by_time, load_gpx, load_trip,  # noqa: E402
                                     load_trip_geojson, move_place, position_at, write_trip_geojson)
 from maptour_publisher.geom import line_length_m, smooth_line  # noqa: E402
 
@@ -692,6 +692,22 @@ class TripBundleSchemas(unittest.TestCase):
         self.assertTrue(list(V(ms).iter_errors(dict(manifest, version=2))))
         doc["features"][0]["properties"]["photos"] = [{"path": "photos/../x.jpg"}]
         self.assertTrue(list(V(ts).iter_errors(doc)))
+
+
+class ClearLoadErrors(unittest.TestCase):
+    """A missing file, a broken ZIP and a non-bundle folder each get their own message."""
+
+    def test_messages(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "broken.trip.zip").write_bytes(b"not a zip")
+            (d / "plain").mkdir()
+            cases = {d / "missing.trip.zip": "no such file", d / "broken.trip.zip": "not a readable ZIP",
+                     d / "plain": "without manifest.json"}
+            for path, words in cases.items():
+                with self.assertRaises(ValueError) as cm:
+                    load_trip(path)
+                self.assertIn(words, str(cm.exception))
 
 
 class SavedSignIn(unittest.TestCase):

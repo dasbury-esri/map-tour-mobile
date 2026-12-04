@@ -65,6 +65,9 @@ class PhotoMatch:
 
 def load_trip(path: Path) -> Trip:
     path = Path(path)
+    if not path.exists():
+        raise ValueError(f"{path}: no such file or folder (check the name, or give its full path, "
+                         f"e.g. ~/Downloads/…)")
     if path.suffix.lower() == ".gpx":
         return load_gpx(path)
     if path.suffix.lower() in (".geojson", ".json"):
@@ -72,6 +75,10 @@ def load_trip(path: Path) -> Trip:
     from .bundle import is_bundle, load_bundle
     if is_bundle(path):
         return load_bundle(path).trip
+    if path.name.lower().endswith(".zip"):
+        raise ValueError(f"{path}: not a readable ZIP file (an incomplete download or copy?)")
+    if path.is_dir():
+        raise ValueError(f"{path}: a folder without manifest.json, so not a trip bundle")
     raise ValueError(f"{path}: expected a .gpx, .geojson, .trip.zip or trip bundle folder")
 
 

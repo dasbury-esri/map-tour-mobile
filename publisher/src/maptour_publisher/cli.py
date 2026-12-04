@@ -50,7 +50,7 @@ def _tz(value: str) -> tzinfo:
 
 def _load_and_match(args) -> tuple:
     args.bundle_manifest = {}
-    if is_bundle(args.trip):
+    if args.trip.exists() and is_bundle(args.trip):
         b = load_bundle(args.trip)
         trip, args.bundle_manifest = b.trip, b.manifest
         for w in b.warnings:
