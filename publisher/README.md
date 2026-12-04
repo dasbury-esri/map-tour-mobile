@@ -69,10 +69,22 @@ alternatively pass an offset such as `--photo-tz -08:00`.
 
 ## Signing in
 
-- **Username and password:** these work for built-in ArcGIS Online accounts
-  only, not for enterprise or social logins.
-- **Token:** otherwise, put a token in the `ARCGIS_TOKEN` environment variable.
-  With ArcGIS Pro signed in, this should print one:
+- **Username and password** work for built-in ArcGIS Online accounts, not for
+  enterprise or social logins.
+- **Saved sign-in:** after you sign in once, the username and the sign-in
+  token (not the password) are kept for 24 hours, so later runs ask for
+  nothing.
+  - The file is `~/.config/map-tour-mobile/signin.json`
+    (`%APPDATA%\map-tour-mobile\signin.json` on Windows), readable only by
+    you.
+  - `--remember-hours N` changes how long the token lasts; `0` saves nothing.
+  - `python3 publisher/run.py signout` forgets it.
+- **No password prompt at all:** give a command that prints the password, with
+  `--password-command "…"` or `ARCGIS_PASSWORD_COMMAND`. For example, a
+  KeePassXC or `secret-tool` lookup. The password is used for that sign-in
+  and never stored.
+- **Token:** alternatively, set `ARCGIS_TOKEN` to a token. With ArcGIS Pro
+  signed in, this should print one:
   `python -c "from arcgis.gis import GIS; print(GIS('pro')._con.token)"`
   (UNVERIFIED).
 - **Privileges:** only the **create content** privilege is needed; nothing is

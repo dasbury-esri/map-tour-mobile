@@ -19,7 +19,7 @@ import sys
 from datetime import datetime, timedelta, timezone, tzinfo
 from pathlib import Path
 
-from . import __version__
+from . import __version__, credentials
 from .arcgis_rest import DEFAULT_PORTAL, ArcGISClient, ArcGISError
 from .story import WEBMAP_ITEM_PLACEHOLDER, build_story
 from .trip import (add_photo_places, attach_photos_by_time, list_photos, load_trip, move_place,
@@ -127,9 +127,34 @@ def _client(args) -> ArcGISClient:
     token = os.environ.get("ARCGIS_TOKEN")
     if token:
         return ArcGISClient(token, args.portal)
-    username = args.username or input("ArcGIS username: ").strip()
-    password = getpass.getpass(f"Password for {username}: ")
-    return ArcGISClient.sign_in(username, password, args.portal)
+    remember_h = args.remember_hours
+    saved = credentials.remembered(args.portal) if remember_h > 0 else {}
+    username = args.username or saved.get("username")
+    if saved.get("token") and username == saved.get("username"):
+        client = ArcGISClient(saved["token"], args.portal)
+        try:
+            if client.username == username:
+                print(f"Using the saved sign-in for {username} (until "
+                      f"{datetime.fromtimestamp(saved['expires'] / 1000).astimezone():%Y-%m-%d %H:%M %Z})")
+                return client
+        except ArcGISError:
+            pass  # revoked or otherwise unusable: sign in again
+    username = username or input("ArcGIS username: ").strip()
+    command = args.password_command or os.environ.get("ARCGIS_PASSWORD_COMMAND")
+    password = credentials.password_from_command(command) if command \
+        else getpass.getpass(f"Password for {username}: ")
+    client = ArcGISClient.sign_in(username, password, args.portal,
+                                  expiration_minutes=max(int(remember_h * 60), 120))
+    if remember_h > 0:
+        path = credentials.remember(args.portal, username, client.token, client.expires)
+        print(f"Saved the sign-in (username and token, not the password) to {path}")
+    return client
+
+
+def cmd_signout(args) -> int:
+    removed = credentials.forget(None if args.all else args.portal)
+    print("Forgot the saved sign-in." if removed else "No saved sign-in to forget.")
+    return 0
 
 
 def _publish(out: Path, title: str, args) -> int:
@@ -222,7 +247,18 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--publish", action="store_true", help="create the items in ArcGIS Online")
     sp.add_argument("--portal", default=DEFAULT_PORTAL, help=f"portal URL (default {DEFAULT_PORTAL})")
     sp.add_argument("--username", help="ArcGIS username (ignored when ARCGIS_TOKEN is set)")
+    sp.add_argument("--remember-hours", type=float, default=24, metavar="HOURS",
+                    help="keep the sign-in token this long so later runs need no password "
+                         "(default 24; 0 = do not save anything)")
+    sp.add_argument("--password-command", metavar="CMD",
+                    help="command that prints the password, instead of a prompt "
+                         "(or set ARCGIS_PASSWORD_COMMAND)")
     sp.set_defaults(func=cmd_maptour)
+
+    sp = sub.add_parser("signout", help="forget the saved sign-in")
+    sp.add_argument("--portal", default=DEFAULT_PORTAL, help=f"portal URL (default {DEFAULT_PORTAL})")
+    sp.add_argument("--all", action="store_true", help="forget the sign-ins for every portal")
+    sp.set_defaults(func=cmd_signout)
 
     args = p.parse_args(argv)
     if args.cmd == "maptour" and args.webmap and len(args.webmap) != 32:

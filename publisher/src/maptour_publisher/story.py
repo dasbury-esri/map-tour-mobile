@@ -286,7 +286,7 @@ def build_track_webmap(trip: Trip, *, title: str, smooth_m: float = 0,
             # Same form as the builder-made web map in the S1b fixture.
             "initialState": {"viewpoint": {"targetGeometry": initial_extent(trip, min_scale)}},
             "authoringApp": "map-tour-mobile",
-            "authoringAppVersion": "0.3",
+            "authoringAppVersion": "0.4",
             "version": "2.38",
         },
     }

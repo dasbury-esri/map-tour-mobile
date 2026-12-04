@@ -47,7 +47,10 @@ draft's "Open Story" button did nothing. Both causes were found and fixed in
 publisher 0.2.0. The owner's 0.2.0 run showed the track in Map Viewer and in
 the story; the tour then opened zoomed far out. 0.3.0 adds an opening view
 fitted to the trip (no closer than about 1:10,000) and the two settings the
-builder adds when it publishes. That fix is untested in ArcGIS Online. Its tests compare the
+builder adds when it publishes. The owner's 0.3.0 run confirmed both: the
+draft's item page offers only Edit Story, and the tour settles at about
+1:10,000 on the place. 0.4.0 remembers the sign-in (username and token, never
+the password) between runs. Its tests compare the
 generated story with the S1 fixture and run the upload against a fake server;
 it has not yet been run against ArcGIS Online. No app code has been written.
 

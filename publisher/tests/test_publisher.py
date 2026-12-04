@@ -483,6 +483,12 @@ class FakeArcGIS(BaseHTTPRequestHandler):
         else:
             fields = {k: v[0] for k, v in urllib.parse.parse_qs(raw.decode()).items()}
         self.calls.append(("POST", self.path, fields))
+        if self.path.endswith("/generateToken"):
+            import time
+            ok = fields.get("username") == "tester" and fields.get("password") == "s3cret-pw"
+            self._reply({"token": "T", "expires": int((time.time() + 86400) * 1000), "ssl": True} if ok
+                        else {"error": {"code": 400, "message": "Invalid username or password."}})
+            return
         if self.path.endswith("/addItem"):
             n = sum(1 for c in self.calls if c[1].endswith("/addItem"))
             self._reply({"success": True, "id": f"{n:032x}"})
@@ -531,6 +537,46 @@ class PublishAgainstFakeServer(unittest.TestCase):
         self.assertEqual(wm_ref["data"]["itemId"], "1".zfill(32))
         img = [r for r in draft["resources"].values() if r["type"] == "image"][0]
         self.assertEqual(img["data"]["resourceId"].encode(), photo_up[2]["fileName"])
+
+
+
+class SavedSignIn(unittest.TestCase):
+    """Sign in once with a password command; the next run reuses the token; signout forgets it."""
+
+    def test_sign_in_reuse_and_signout(self):
+        FakeArcGIS.calls = []
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), FakeArcGIS)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        portal = f"http://127.0.0.1:{srv.server_address[1]}"
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                d = Path(d)
+                (d / "t.gpx").write_text(GTM_GPX)
+                env = {"XDG_CONFIG_HOME": str(d / "cfg")}
+                with mock.patch.dict("os.environ", env), mock.patch("os.name", "posix"):
+                    os_env_token = __import__("os").environ.pop("ARCGIS_TOKEN", None)
+                    pw_cmd = f"{sys.executable} -c \"print('s3cret-pw')\""
+                    rc1 = cli.main(["maptour", str(d / "t.gpx"), "--out", str(d / "b1"), "--publish",
+                                    "--portal", portal, "--username", "tester", "--password-command", pw_cmd])
+                    store = d / "cfg" / "map-tour-mobile" / "signin.json"
+                    saved_text = store.read_text()
+                    mode = store.stat().st_mode & 0o777
+                    # Second run: a password command that would fail proves the saved token is used.
+                    rc2 = cli.main(["maptour", str(d / "t.gpx"), "--out", str(d / "b2"), "--publish",
+                                    "--portal", portal, "--password-command", "false"])
+                    rc3 = cli.main(["signout", "--portal", portal])
+                    gone = not __import__("json").loads(store.read_text()).get(portal)
+                    if os_env_token is not None:
+                        __import__("os").environ["ARCGIS_TOKEN"] = os_env_token
+        finally:
+            srv.shutdown()
+            srv.server_close()
+        self.assertEqual((rc1, rc2, rc3), (0, 0, 0))
+        self.assertNotIn("s3cret-pw", saved_text)
+        self.assertIn('"token": "T"', saved_text)
+        self.assertEqual(mode, 0o600)
+        self.assertEqual(sum(1 for c in FakeArcGIS.calls if c[1].endswith("/generateToken")), 1)
+        self.assertTrue(gone)
 
 
 if __name__ == "__main__":

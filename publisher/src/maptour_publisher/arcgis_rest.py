@@ -37,17 +37,21 @@ class ArcGISClient:
         self.token = token
         self.referer = referer or self.portal
         self._username: str | None = None
+        self.expires: int | None = None  # ms since epoch, when known (from generateToken)
 
     # --- sign-in ---------------------------------------------------------------
     @classmethod
-    def sign_in(cls, username: str, password: str, portal: str = DEFAULT_PORTAL) -> "ArcGISClient":
+    def sign_in(cls, username: str, password: str, portal: str = DEFAULT_PORTAL,
+                expiration_minutes: int = 120) -> "ArcGISClient":
         portal = portal.rstrip("/")
         body = {"username": username, "password": password, "client": "referer",
-                "referer": portal, "expiration": "120", "f": "json"}
+                "referer": portal, "expiration": str(expiration_minutes), "f": "json"}
         res = _request(portal + "/sharing/rest/generateToken", body, referer=portal)
         if "token" not in res:
             raise ArcGISError("sign-in returned no token")
-        return cls(res["token"], portal, referer=portal)
+        client = cls(res["token"], portal, referer=portal)
+        client.expires = res.get("expires")
+        return client
 
     @property
     def username(self) -> str:
