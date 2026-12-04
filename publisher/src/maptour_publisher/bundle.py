@@ -94,7 +94,7 @@ def write_bundle(trip: Trip, out: Path, *, title: str | None = None, webmap_item
                     used[ph] = f"photos/{name}"
                 obj = {"path": used[ph]}
                 obj.update({k: v for k, v in pl.photo_meta.get(ph, {}).items()
-                            if k in ("caption", "alt", "taken") and v})
+                            if k in ("caption", "alt", "attribution", "taken") and v})
                 photos.append(obj)
             props = {"id": pl.id, "kind": "place", "title": pl.title}
             if pl.description:

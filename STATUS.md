@@ -7,7 +7,7 @@ confidential: false
 state: active
 health: green
 priority: 0
-next_action: "Owner: add a caption and AI alt text to one photo in the S1 test tour (so its form can be captured), and turn on Actions for the fork, so S2 (PathCast photo points and bundle export) can start."
+next_action: "S2: first PathCast dev APK built by GitHub Actions (Actions enabled 2026-12-03), then photo points with title, description and attribution."
 updated: 2026-12-03
 extra:
   agents: [copilot-enterprise, claude]

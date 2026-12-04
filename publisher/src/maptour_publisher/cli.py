@@ -107,7 +107,7 @@ def cmd_maptour(args) -> int:
         args.webmap = webmap
     build = build_story(trip, title=args.title, byline=args.byline, webmap_item_id=webmap,
                         include_track_webmap=not args.no_track, smooth_m=args.smooth_track,
-                        place_scale=args.place_scale)
+                        place_scale=args.place_scale, photo_credit=args.photo_credit)
     out: Path = args.out
     if out.exists() and any(out.iterdir()):
         print(f"error: {out} exists and is not empty. Each run needs a new, empty --out folder "
@@ -271,6 +271,9 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--no-track", action="store_true", help="do not generate a track web map")
     sp.add_argument("--smooth-track", type=float, default=0, metavar="METRES",
                     help="smooth the drawn track over this many metres (e.g. 30); default: no smoothing")
+    sp.add_argument("--photo-credit", default="", metavar="TEXT",
+                    help='attribution for every photo that has none in the trip bundle, '
+                         'e.g. "photo: Jane Doe"')
     sp.add_argument("--place-scale", type=int, default=10000, metavar="SCALE",
                     help="scale each place opens at, and the closest the opening view zooms in "
                          "(default 10000 = 1:10,000, the builder's own default)")

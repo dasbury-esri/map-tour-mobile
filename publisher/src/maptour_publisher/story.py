@@ -76,8 +76,13 @@ class StoryBuild:
     warnings: list[str] = field(default_factory=list)
 
 
+def _html_text(text: str) -> str:
+    # The builder stores text as HTML, with an apostrophe as &apos; (fixture S3b).
+    return html.escape(text, quote=False).replace("'", "&apos;")
+
+
 def _text_node(text: str, kind: str) -> dict:
-    return {"type": "text", "data": {"text": html.escape(text, quote=False), "type": kind},
+    return {"type": "text", "data": {"text": _html_text(text), "type": kind},
             "config": {"size": "wide"}}
 
 
@@ -88,7 +93,7 @@ def _paragraphs(description: str) -> list[str]:
 
 def build_story(trip: Trip, *, title: str | None = None, byline: str = "",
                 webmap_item_id: str | None = None, include_track_webmap: bool = True,
-                smooth_m: float = 0, place_scale: int = 10000,
+                smooth_m: float = 0, place_scale: int = 10000, photo_credit: str = "",
                 seed: int | None = None) -> StoryBuild:
     """Return the draft story, the optional track web map and the photo uploads.
 
@@ -159,7 +164,16 @@ def build_story(trip: Trip, *, title: str | None = None, byline: str = "",
                 warnings.append(f"'{pl.title}': could not read the size of {ph.name}")
             resources[rid] = {"type": "image", "data": data}
             nid = ids.node()
-            nodes[nid] = {"type": "image", "data": {"image": rid}}
+            img = {"image": rid}
+            meta = pl.photo_meta.get(ph, {})
+            # Same keys as builder-made images (fixture S3b): alt is plain text,
+            # attribution is HTML. An empty alt is left out, never invented.
+            if str(meta.get("alt") or "").strip():
+                img["alt"] = str(meta["alt"]).strip()
+            credit = str(meta.get("attribution") or photo_credit or "").strip()
+            if credit:
+                img["attribution"] = _html_text(credit)
+            nodes[nid] = {"type": "image", "data": img}
             image_nodes.append(nid)
             uploads.append((ph, res_file))
         if image_nodes:
@@ -286,7 +300,7 @@ def build_track_webmap(trip: Trip, *, title: str, smooth_m: float = 0,
             # Same form as the builder-made web map in the S1b fixture.
             "initialState": {"viewpoint": {"targetGeometry": initial_extent(trip, min_scale)}},
             "authoringApp": "map-tour-mobile",
-            "authoringAppVersion": "0.4",
+            "authoringAppVersion": "0.5",
             "version": "2.38",
         },
     }

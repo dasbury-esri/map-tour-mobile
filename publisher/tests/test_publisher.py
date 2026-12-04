@@ -540,6 +540,39 @@ class PublishAgainstFakeServer(unittest.TestCase):
 
 
 
+class AltAndAttribution(unittest.TestCase):
+    """Image alt text and attribution in the builder's form (fixture S3b)."""
+
+    FX = FIXTURE_DIR.parent / "s3b-alt-attribution-2026-12-03" / "data.json"
+
+    def _build(self, meta: dict, credit: str = ""):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "t.gpx").write_text(GTM_GPX)
+            trip = load_gpx(d / "t.gpx")
+            ph = make_jpeg(d / "a.jpg")
+            trip.places[0].photos.append(ph)
+            trip.places[0].photo_meta[ph] = meta
+            trip.places[0].description = "It's steep"
+            doc = build_story(trip, seed=9, photo_credit=credit).draft
+        return [n for n in doc["nodes"].values() if n["type"] == "image"][0]["data"], doc
+
+    def test_image_keys_are_ones_the_builder_uses(self):
+        builder = json.loads(self.FX.read_text())
+        builder_keys = set().union(*(n["data"].keys() for n in builder["nodes"].values() if n["type"] == "image"))
+        img, _ = self._build({"alt": "A wooden staircase", "attribution": "photo: Jane O'Neil"})
+        self.assertLessEqual(set(img), builder_keys)
+        self.assertEqual(img["alt"], "A wooden staircase")
+        self.assertEqual(img["attribution"], "photo: Jane O&apos;Neil")
+
+    def test_empty_alt_is_left_out_and_credit_fills_attribution(self):
+        img, doc = self._build({"alt": "  "}, credit="photo: D. A.")
+        self.assertNotIn("alt", img)
+        self.assertEqual(img["attribution"], "photo: D. A.")
+        texts = [n["data"]["text"] for n in doc["nodes"].values() if n["type"] == "text"]
+        self.assertIn("It&apos;s steep", texts)  # the builder stores an apostrophe this way (S3b)
+
+
 class TripBundle(unittest.TestCase):
     """Trip bundle v1 (docs/trip-bundle-v1.md): write, read back, and refuse bad bundles."""
 
@@ -649,7 +682,7 @@ class TripBundleSchemas(unittest.TestCase):
             (d / "t.gpx").write_text(GTM_GPX)
             trip = load_gpx(d / "t.gpx")
             trip.places[0].photos.append(make_jpeg(d / "a.jpg"))
-            trip.places[0].photo_meta[trip.places[0].photos[0]] = {"caption": "c", "alt": "a"}
+            trip.places[0].photo_meta[trip.places[0].photos[0]] = {"caption": "c", "alt": "a", "attribution": "p"}
             write_bundle(trip, d / "b", webmap_item_id="c" * 32, map_info={"name": "m.pdf", "bounds": [-1, -1, 1, 1]})
             manifest = json.loads((d / "b" / "manifest.json").read_text())
             doc = json.loads((d / "b" / "trip.geojson").read_text())

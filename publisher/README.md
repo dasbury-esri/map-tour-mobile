@@ -46,6 +46,11 @@ alternatively pass an offset such as `--photo-tz -08:00`.
      view zooms in. The opening view fits the whole track and every place, but
      never closer than about 1:10,000. Use a smaller number to allow closer
      views.
+   - `--photo-credit "photo: Jane Doe"` sets the attribution on every photo
+     that has none in the trip bundle. Alt text and per-photo attribution
+     come from the bundle's `trip.geojson` (`alt`, `attribution` on each
+     photo). A guided tour has no per-photo caption: write that text in the
+     place's description.
    - `--move NAME=LAT,LON` or `--move NAME=@HH:MM` puts a place somewhere
      else. `NAME` is a photo file name, or a place title. `@HH:MM` is where the
      track was at that local time (`--photo-tz`) on the trip's date; the place
