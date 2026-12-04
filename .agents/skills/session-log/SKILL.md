@@ -4,8 +4,7 @@ description: Write a session log for the work just done, in manager-readable for
 disable-model-invocation: true
 ---
 
-Write a session log capturing the work from this session into
-`session-logs/YYYY-MM-DD-NNNN-session-log.md`.
+# Write a session log capturing the work from this session into `session-logs/YYYY-MM-DD-NNNN-session-log.md`
 
 Steps:
 
