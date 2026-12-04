@@ -78,7 +78,7 @@ class TripBundleTest {
             assertTrue(zip.getValue("photos/0b6c2c8e-5f0a-4c55-9d38-7f3f1d1f2a11.jpg").contentEquals(files.values.single().readBytes()))
 
             val manifest = String(zip.getValue("manifest.json"))
-            assertTrue(manifest, manifest.startsWith("""{"format":"trip-bundle","version":1,"title":"Chamberlain Creek","created":"2026-11-""""))
+            assertTrue(manifest, manifest.startsWith("""{"format":"trip-bundle","version":1,"title":"Chamberlain Creek","created":"2026-11-30T"""))
             assertTrue(manifest, manifest.contains(""""creator":{"name":"PathCast","version":"0.9.17-test"}"""))
             assertTrue(manifest, manifest.contains(""""map":{"name":"Jackson Forest.pdf"}"""))
 
