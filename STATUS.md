@@ -7,11 +7,11 @@ confidential: false
 state: active
 health: green
 priority: 0
-next_action: "S1: build a 2-place guided Map Tour by hand (one place with photos, one text-only; web map basemap) so its JSON can be captured as fixtures."
-updated: 2026-12-03
+next_action: "S1: capture the public test Map Tour JSON and add it as fixtures for the trip-bundle implementation."
+updated: 2026-12-04
 extra:
   agents: [copilot-enterprise, claude]
-  phase: S0 repo bootstrap
+  phase: S1 fixture capture
 ---
 
 # Map Tour Mobile
@@ -28,8 +28,10 @@ Terria). Design: `docs/decisions/ADR-002-architecture.md`.
 
 The fork exists on GitHub as `dasbury-esri/map-tour-mobile` and its `main`
 matches upstream Geo Trail Maps v0.9.17, plus the project-tracking scaffold
-(this file, agent rules, hooks, ADR-001 and ADR-002). No app or publisher code
-has been written. Nothing has been built or run.
+(this file, agent rules, hooks, ADR-001 and ADR-002). A two-place public
+StoryMaps test is available at
+`https://storymaps.arcgis.com/stories/e47625fe3aa44c9dbcd587c2020f52f9`.
+No app or publisher implementation code has been written.
 
 The workspace prompt files `session-log.prompt.md` and `update-status.prompt.md`
 were migrated to two skills under `.agents/skills/` for Copilot Agent Host.
@@ -50,6 +52,7 @@ Monday 2026-12-07.
 
 - [x] Fork created on GitHub (owner, 2026-12-03)
 - [x] Tracking scaffold, hook wrappers, ADR-001 (fork branching), ADR-002 (architecture)
+- [x] Public 2-place Map Tour test (StoryMaps) shared for validation
 
 ## Next
 
