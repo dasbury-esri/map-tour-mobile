@@ -7,7 +7,7 @@ confidential: false
 state: active
 health: green
 priority: 0
-next_action: "Owner: install PathCast dev 0.9.17-pathcast-dev.2 via Obtainium and confirm it runs alongside Geo Trail Maps; then S2 photo points (title, description, photos with attribution)."
+next_action: "S2 photo points in the app: title, description, photos with attribution on each point, exported as a trip bundle (first dev build installed alongside Geo Trail Maps 2026-12-03)."
 updated: 2026-12-03
 extra:
   agents: [copilot-enterprise, claude]
