@@ -41,7 +41,10 @@ Chamberlain Creek Falls Loop export) works. The tour's web map basemap
 reference is confirmed against the builder (S1b fixture). Optional `--smooth-track`
 (scaled to match ArcGIS Pro's PAEK tolerance, checked on one track) and
 `--move` (place a photo point at given coordinates or at a track time) were
-added on the owner's request. Its tests compare the
+added on the owner's request. The owner's first real publish (2026-12-03) made a
+story and web map, but the track layer failed to load in Map Viewer and the
+draft's "Open Story" button did nothing. Both causes were found and fixed in
+publisher 0.2.0; the fix still needs a re-run to confirm. Its tests compare the
 generated story with the S1 fixture and run the upload against a fake server;
 it has not yet been run against ArcGIS Online. No app code has been written.
 

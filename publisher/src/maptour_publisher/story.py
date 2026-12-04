@@ -230,15 +230,17 @@ def build_track_webmap(trip: Trip, *, title: str, smooth_m: float = 0) -> dict:
                          "spatialReference": {"wkid": 102100, "latestWkid": 3857}},
             "attributes": {"OBJECTID": oid, "name": ln.name}})
     xmin, ymin, xmax, ymax = trip_extent(trip)
-    (exmin, eymin), (exmax, eymax) = _to_web_mercator(xmin, ymin), _to_web_mercator(xmax, ymax)
     sr = {"wkid": 102100, "latestWkid": 3857}
+    # Shape follows feature collections saved by Map Viewer (2026.3, web map 2.38):
+    # layerType on the operational layer; id + spatialReference in layerDefinition.
+    # See tests/fixtures/mapviewer-feature-collection-shape.json.
     layer = {
         "layerDefinition": {
-            "name": "Track", "type": "Feature Layer", "geometryType": "esriGeometryPolyline",
+            "id": 0, "name": "Track", "geometryType": "esriGeometryPolyline",
             "objectIdField": "OBJECTID",
             "fields": [{"name": "OBJECTID", "type": "esriFieldTypeOID", "alias": "OBJECTID"},
                        {"name": "name", "type": "esriFieldTypeString", "alias": "Name", "length": 256}],
-            "extent": {"xmin": exmin, "ymin": eymin, "xmax": exmax, "ymax": eymax, "spatialReference": sr},
+            "spatialReference": sr,
             "drawingInfo": {"renderer": {"type": "simple", "symbol": {
                 "type": "esriSLS", "style": "esriSLSSolid", "color": [214, 40, 40, 255], "width": 3}}},
         },
@@ -248,15 +250,16 @@ def build_track_webmap(trip: Trip, *, title: str, smooth_m: float = 0) -> dict:
         "title": title,
         "extent_lonlat": [xmin, ymin, xmax, ymax],
         "data": {
-            "operationalLayers": [{"id": "track", "title": "Track", "visibility": True, "opacity": 1,
-                                   "featureCollection": {"layers": [layer], "showLegend": True}}],
+            "operationalLayers": [{"id": "track", "title": "Track", "layerType": "ArcGISFeatureLayer",
+                                   "visibility": True, "opacity": 1,
+                                   "featureCollection": {"layers": [layer]}}],
             "baseMap": {"title": "Topographic", "baseMapLayers": [{
                 "id": "World_Topo_Map", "title": "World Topographic Map", "layerType": "ArcGISTiledMapServiceLayer",
                 "url": "https://services.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer",
                 "visibility": True, "opacity": 1}]},
             "spatialReference": sr,
             "authoringApp": "map-tour-mobile",
-            "authoringAppVersion": "0.1",
+            "authoringAppVersion": "0.2",
             "version": "2.38",
         },
     }

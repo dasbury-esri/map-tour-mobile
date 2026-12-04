@@ -84,9 +84,16 @@ alternatively pass an offset such as `--photo-tz -08:00`.
   not ArcGIS Online.
 - **The web map basemap reference** in the tour matches the S1b fixture,
   captured from the builder.
-- **UNVERIFIED:** the track web map JSON, a feature collection written from
-  the web map specification. The owner's builder-made web map used a hosted
-  feature layer instead, which needs the publish privilege.
+- **The track web map** stores the track inside the web map as a feature
+  collection, so no hosted layer and no publish privilege are needed.
+  - Version 0.1.0 left out `layerType`, and Map Viewer could not load the
+    layer.
+  - Version 0.2.0 matches the property names of feature collections that Map
+    Viewer itself saved (`tests/fixtures/mapviewer-feature-collection-shape.json`).
+  - It is not yet confirmed in Map Viewer: UNVERIFIED until the next run.
+- **Draft story tags:** a new draft story carries the tags every unpublished
+  builder draft has (`arcgis-storymaps`, `smstatusdraft`, …). Without them,
+  "Open Story" on the item page did nothing.
 - **The real check** is opening the first generated story in the builder.
 - **Limits:** at most 100 places, and 5 photos per place; extra photos are
   dropped with a warning. JPEG and PNG only.

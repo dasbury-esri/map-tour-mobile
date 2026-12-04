@@ -183,6 +183,42 @@ class WebMapBasemapFixture(unittest.TestCase):
         self.assertEqual(wm["data"], fx_wm["data"])
 
 
+class MapViewerShape(unittest.TestCase):
+    """The track layer must have the shape Map Viewer itself saves for feature collections.
+
+    Version 0.1.0 left out layerType; Map Viewer then showed "An error occurred
+    loading this layer" (owner, web map 4e95b02753954e169d2f477b740473fe).
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.ref = json.loads((FIXTURE_DIR.parent / "mapviewer-feature-collection-shape.json").read_text())
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "t.gpx").write_text(GTM_GPX)
+            cls.wm = build_story(load_gpx(Path(d) / "t.gpx"), seed=5).webmap["data"]
+
+    def test_operational_layer(self):
+        op = self.wm["operationalLayers"][0]
+        allowed = set().union(*(m["operationalLayer_keys"] for m in self.ref["maps"])) | {"opacity"}
+        self.assertLessEqual(set(op), allowed)
+        self.assertEqual(op["layerType"], "ArcGISFeatureLayer")
+        self.assertNotIn("featureCollectionType", op)  # markup/notes only; ours is a plain collection
+
+    def test_layer_definition_and_feature_set(self):
+        layer = self.wm["operationalLayers"][0]["featureCollection"]["layers"][0]
+        for m in self.ref["maps"]:
+            self.assertLessEqual(set(layer), set(m["layer_keys"]))
+            self.assertLessEqual(set(layer["layerDefinition"]), set(m["layerDefinition_keys"]))
+            self.assertEqual(set(layer["featureSet"]), set(m["featureSet_keys"]))
+        self.assertIn("spatialReference", layer["layerDefinition"])
+        self.assertIn("id", layer["layerDefinition"])
+
+    def test_story_draft_keywords_match_builder_drafts(self):
+        need = set(self.ref["storymap_drafts"]["keywords_on_all"])
+        have = {k.split(":")[0] for k in cli.STORY_DRAFT_KEYWORDS}
+        self.assertEqual(have, need)
+
+
 class Gpx(unittest.TestCase):
     def test_geo_trail_maps_gpx(self):
         with tempfile.TemporaryDirectory() as d:

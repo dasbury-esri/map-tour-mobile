@@ -27,6 +27,12 @@ from .trip import (add_photo_places, attach_photos_by_time, list_photos, load_tr
 
 DEFAULT_TZ = "America/Los_Angeles"
 
+# What an unpublished builder draft carries (20 of 20 public drafts sampled 2026-12-03 had
+# arcgis-storymaps, smstatusdraft, smversiondraft, StoryMap, Web Application). Without them the
+# item page's "Open Story" did nothing. The version is the builder's, from the S1 fixture.
+STORY_DRAFT_KEYWORDS = ["arcgis-storymaps", "StoryMap", "Web Application", "smstatusdraft",
+                        "smversiondraft:26.47.1423", "smdraftresourceid:draft.json"]
+
 
 def _tz(value: str) -> tzinfo:
     """An IANA zone name, or a fixed offset written +HH:MM / -HH:MM."""
@@ -142,7 +148,7 @@ def _publish(out: Path, title: str, args) -> int:
             print(f"Created web map {wm_id}")
             draft_text = draft_text.replace(WEBMAP_ITEM_PLACEHOLDER, wm_id)
         story_id = client.add_item(
-            title=title, item_type="StoryMap", type_keywords=["StoryMap", "smdraftresourceid:draft.json"],
+            title=title, item_type="StoryMap", type_keywords=STORY_DRAFT_KEYWORDS,
             tags=["map-tour-mobile"], snippet="Map Tour built by map-tour-mobile")
         created.append(("StoryMap", story_id, title))
         print(f"Created draft story {story_id}")

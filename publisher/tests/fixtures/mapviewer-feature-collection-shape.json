@@ -1,0 +1,159 @@
+{
+ "captured": "2026-12-03",
+ "how": "Public web maps found with the ArcGIS Online search API (q=type:\"Web Map\" AND sketch); only property NAMES were recorded, not the maps' content. Read with curl-equivalent unauthenticated requests.",
+ "maps": [
+  {
+   "item": "0a587dd7356e4dbe9a9f395994a4fede",
+   "authoringApp": "ArcGISMapViewer",
+   "authoringAppVersion": "2026.3",
+   "version": "2.38",
+   "operationalLayer_keys": [
+    "featureCollection",
+    "featureCollectionType",
+    "id",
+    "layerType",
+    "title"
+   ],
+   "layerType": "ArcGISFeatureLayer",
+   "featureCollectionType": "notes",
+   "featureCollection_keys": [
+    "layers"
+   ],
+   "layer_keys": [
+    "featureSet",
+    "layerDefinition"
+   ],
+   "layerDefinition_keys": [
+    "drawingInfo",
+    "fields",
+    "geometryType",
+    "id",
+    "maxScale",
+    "minScale",
+    "name",
+    "objectIdField",
+    "spatialReference"
+   ],
+   "featureSet_keys": [
+    "features",
+    "geometryType"
+   ],
+   "feature_keys": [
+    "attributes",
+    "geometry",
+    "symbol"
+   ],
+   "geometry_keys": [
+    "rings",
+    "spatialReference"
+   ]
+  },
+  {
+   "item": "c225eebdfea441afb1ff06b1ef027793",
+   "authoringApp": "Atlas",
+   "authoringAppVersion": "2023.R3",
+   "version": "2.38",
+   "operationalLayer_keys": [
+    "featureCollection",
+    "featureCollectionType",
+    "id",
+    "layerType",
+    "title",
+    "visibility"
+   ],
+   "layerType": "ArcGISFeatureLayer",
+   "featureCollectionType": "notes",
+   "featureCollection_keys": [
+    "layers"
+   ],
+   "layer_keys": [
+    "featureSet",
+    "layerDefinition"
+   ],
+   "layerDefinition_keys": [
+    "drawingInfo",
+    "fields",
+    "geometryType",
+    "id",
+    "maxScale",
+    "minScale",
+    "name",
+    "objectIdField",
+    "spatialReference"
+   ],
+   "featureSet_keys": [
+    "features",
+    "geometryType"
+   ],
+   "feature_keys": [
+    "attributes",
+    "geometry",
+    "symbol"
+   ],
+   "geometry_keys": [
+    "spatialReference",
+    "x",
+    "y"
+   ]
+  },
+  {
+   "item": "c233127d3a2d48388068a5e180452c78",
+   "authoringApp": "ArcGISMapViewer",
+   "authoringAppVersion": "2026.3",
+   "version": "2.38",
+   "operationalLayer_keys": [
+    "featureCollection",
+    "featureCollectionType",
+    "id",
+    "layerType",
+    "title",
+    "visibility"
+   ],
+   "layerType": "ArcGISFeatureLayer",
+   "featureCollectionType": "notes",
+   "featureCollection_keys": [
+    "layers"
+   ],
+   "layer_keys": [
+    "featureSet",
+    "layerDefinition"
+   ],
+   "layerDefinition_keys": [
+    "drawingInfo",
+    "fields",
+    "geometryType",
+    "id",
+    "maxScale",
+    "minScale",
+    "name",
+    "objectIdField",
+    "spatialReference"
+   ],
+   "featureSet_keys": [
+    "features",
+    "geometryType"
+   ],
+   "feature_keys": [
+    "attributes",
+    "geometry",
+    "symbol"
+   ],
+   "geometry_keys": [
+    "rings",
+    "spatialReference"
+   ]
+  }
+ ],
+ "storymap_drafts": {
+  "sampled": 20,
+  "query": "type:\"StoryMap\" AND typekeywords:\"smstatusdraft\"",
+  "keywords_on_all": [
+   "arcgis-storymaps",
+   "smdraftresourceid",
+   "smstatusdraft",
+   "smversiondraft",
+   "StoryMap",
+   "Web Application"
+  ]
+ }
+}
