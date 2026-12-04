@@ -7,7 +7,7 @@ confidential: false
 state: active
 health: green
 priority: 0
-next_action: "Owner: choose the app name and package ID, decide the GitHub account, and turn on Actions for the fork, so S2 (app photo points and trip bundle export) can start."
+next_action: "Owner: add a caption and AI alt text to one photo in the S1 test tour (so its form can be captured), and turn on Actions for the fork, so S2 (PathCast photo points and bundle export) can start."
 updated: 2026-12-03
 extra:
   agents: [copilot-enterprise, claude]
@@ -53,7 +53,12 @@ draft's item page offers only Edit Story, and the tour settles at about
 the password) between runs. The trip bundle format (v1), shared by the app and the
 publisher, is written down in `docs/trip-bundle-v1.md` and
 `schema/trip-bundle/`; the publisher's `trip` command writes bundles and
-`maptour` reads them. Its tests compare the
+`maptour` reads them. Both schemas were checked with the third-party
+`jsonschema` package (2026-12-03). Owner decisions, 2026-12-03: the app's
+working name is **PathCast**; the repo stays in `dasbury-esri` until after the
+planning session the week of 2026-12-07; each place gets a title and a
+description, and photo alt text should be AI-generated as in the StoryMaps
+builder. Its tests compare the
 generated story with the S1 fixture and run the upload against a fake server;
 it has not yet been run against ArcGIS Online. No app code has been written.
 

@@ -625,6 +625,42 @@ class TripBundle(unittest.TestCase):
         self.assertFalse(made_webmap)
 
 
+try:
+    import jsonschema  # third-party validator, independent of our code (ADR-015)
+except ImportError:  # pragma: no cover
+    jsonschema = None
+
+
+@unittest.skipUnless(jsonschema, "python3-jsonschema not installed")
+class TripBundleSchemas(unittest.TestCase):
+    """Bundles the publisher writes are valid against schema/trip-bundle/, checked by jsonschema."""
+
+    SCHEMAS = Path(__file__).resolve().parents[2] / "schema" / "trip-bundle"
+
+    def test_written_bundle_is_valid(self):
+        from maptour_publisher.bundle import write_bundle
+        V = jsonschema.Draft202012Validator
+        ms = json.loads((self.SCHEMAS / "manifest-v1.schema.json").read_text())
+        ts = json.loads((self.SCHEMAS / "trip-v1.schema.json").read_text())
+        V.check_schema(ms)
+        V.check_schema(ts)
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "t.gpx").write_text(GTM_GPX)
+            trip = load_gpx(d / "t.gpx")
+            trip.places[0].photos.append(make_jpeg(d / "a.jpg"))
+            trip.places[0].photo_meta[trip.places[0].photos[0]] = {"caption": "c", "alt": "a"}
+            write_bundle(trip, d / "b", webmap_item_id="c" * 32, map_info={"name": "m.pdf", "bounds": [-1, -1, 1, 1]})
+            manifest = json.loads((d / "b" / "manifest.json").read_text())
+            doc = json.loads((d / "b" / "trip.geojson").read_text())
+        self.assertEqual([e.message for e in V(ms).iter_errors(manifest)], [])
+        self.assertEqual([e.message for e in V(ts).iter_errors(doc)], [])
+        # The schema is not vacuous: a version-2 manifest and an escaping photo path fail.
+        self.assertTrue(list(V(ms).iter_errors(dict(manifest, version=2))))
+        doc["features"][0]["properties"]["photos"] = [{"path": "photos/../x.jpg"}]
+        self.assertTrue(list(V(ts).iter_errors(doc)))
+
+
 class SavedSignIn(unittest.TestCase):
     """Sign in once with a password command; the next run reuses the token; signout forgets it."""
 
