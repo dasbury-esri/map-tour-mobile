@@ -7,7 +7,7 @@ confidential: false
 state: active
 health: green
 priority: 0
-next_action: "S2: first PathCast dev APK built by GitHub Actions (Actions enabled 2026-12-03), then photo points with title, description and attribution."
+next_action: "Owner on asker: run scripts/pathcast-signing-setup.sh (--dry-run first), then start the PathCast dev APK workflow and install the pre-release (docs/pathcast-dev-builds.md)."
 updated: 2026-12-03
 extra:
   agents: [copilot-enterprise, claude]
