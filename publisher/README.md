@@ -36,6 +36,18 @@ alternatively pass an offset such as `--photo-tz -08:00`.
      taken. This is how a track-only GPX (no waypoints) still gets places.
      Use `--no-photo-places` to leave such photos out instead.
    - When every place has a time, places are ordered by time.
+   - `--smooth-track 30` smooths the drawn track to take out GPS jitter
+     (default: no smoothing). The number is meant like the tolerance of
+     ArcGIS Pro's Smooth Line (PAEK). On the one track tested, 30 came within
+     0.2 m on average of Pro's PAEK 30 m line. Places are never moved by
+     smoothing.
+   - `--move NAME=LAT,LON` or `--move NAME=@HH:MM` puts a place somewhere
+     else. `NAME` is a photo file name, or a place title. `@HH:MM` is where the
+     track was at that local time (`--photo-tz`) on the trip's date; the place
+     also takes that time, so it moves to its new spot in the tour order.
+     Repeat `--move` for more places. Example:
+     `--move "IMG_20261128_231927Z.jpg=@14:45"`. You can also drag a place
+     in the StoryMaps builder after publishing.
 4. **Check or fix photo assignments (optional):**
    - Run `python3 publisher/run.py trip walk.gpx --photos photos/ --out trip.geojson`.
    - Edit `photos`, `title` and `description` in `trip.geojson`.

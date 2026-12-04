@@ -5,6 +5,7 @@ from __future__ import annotations
 import email.parser
 import email.policy
 import json
+import math
 import sys
 import tempfile
 import threading
@@ -23,7 +24,8 @@ from maptour_publisher import cli  # noqa: E402
 from maptour_publisher.exif import read_photo_info  # noqa: E402
 from maptour_publisher.story import WEBMAP_ITEM_PLACEHOLDER, build_story  # noqa: E402
 from maptour_publisher.trip import (add_photo_places, attach_photos_by_time, load_gpx,  # noqa: E402
-                                    load_trip_geojson, position_at, write_trip_geojson)
+                                    load_trip_geojson, move_place, position_at, write_trip_geojson)
+from maptour_publisher.geom import line_length_m, smooth_line  # noqa: E402
 
 PACIFIC = timezone(timedelta(hours=-8))
 
@@ -294,6 +296,84 @@ class PhotoPlaces(unittest.TestCase):
         self.assertIn("GPS", reasons["b.jpg"])
         self.assertIn("not used", reasons["c.jpg"])
         build_story(self.trip, seed=3)  # builds without error
+
+
+class Smoothing(unittest.TestCase):
+    @staticmethod
+    def zigzag(n=200, step_m=5.0, amp_m=4.0):
+        # Due east along latitude 39.4, alternating +/- amp_m north/south. 1 deg lat = 111,000 m (approx.).
+        dlon = step_m / (111320 * math.cos(math.radians(39.4)))
+        return [(-123.6 + i * dlon, 39.4 + (amp_m if i % 2 else -amp_m) / 111000) for i in range(n)]
+
+    def test_jitter_is_reduced_and_ends_stay(self):
+        raw = self.zigzag()
+        sm = smooth_line(raw, 30)
+        self.assertEqual(sm[0], raw[0])
+        self.assertEqual(sm[-1], raw[-1])
+        inner = sm[3:-3]
+        worst = max(abs(lat - 39.4) * 111000 for _, lat in inner)
+        self.assertLess(worst, 1.0)  # 4 m zig-zag flattened to under 1 m away from the centre line
+        self.assertLess(line_length_m(sm), 0.6 * line_length_m(raw))
+
+    def test_zero_tolerance_is_identity(self):
+        raw = self.zigzag(10)
+        self.assertEqual(smooth_line(raw, 0), raw)
+
+
+class PaekReference(unittest.TestCase):
+    """Our 30 m smoothing against ArcGIS Pro's Smooth Line PAEK 30 m on the same real track."""
+
+    def test_close_to_pro_paek_30(self):
+        ref = FIXTURE_DIR.parent / "paek-reference-2026-12-03"
+        pro_doc = json.loads((ref / "pro-paek30-track.json").read_text())
+        pro = [tuple(pt[:2]) for f in pro_doc["features"] for path in f["geometry"]["paths"] for pt in path]
+        raw = load_gpx(ref / "chamberlain-creek-falls-loop.gpx").lines[0].segments[0]
+        ours = smooth_line(raw, 30)
+        # Metres per degree near 39.4 N, an approximation independent of geom.py's projection.
+        kx, ky = 111320 * math.cos(math.radians(39.4)), 110950
+
+        def seg_dist(p, a, b):
+            px, py = (p[0] - a[0]) * kx, (p[1] - a[1]) * ky
+            dx, dy = (b[0] - a[0]) * kx, (b[1] - a[1]) * ky
+            L = dx * dx + dy * dy
+            t = 0 if L == 0 else max(0.0, min(1.0, (px * dx + py * dy) / L))
+            return math.hypot(px - t * dx, py - t * dy)
+
+        def mean_gap(P, Q):
+            return sum(min(seg_dist(p, Q[i], Q[i + 1]) for i in range(len(Q) - 1)) for p in P) / len(P)
+        gap = (mean_gap(ours, pro) + mean_gap(pro, ours)) / 2
+        raw_gap = (mean_gap(raw, pro) + mean_gap(pro, raw)) / 2
+        self.assertLess(gap, 0.5)
+        self.assertLess(gap, raw_gap / 2)  # much closer to Pro's line than the raw track is
+
+
+class MovePlace(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        d = Path(self.tmp.name)
+        (d / "t.gpx").write_text(GTM_GPX)
+        self.trip = load_gpx(d / "t.gpx")
+        self.trip.places[1].photos.append(make_jpeg(d / "IMG_2.jpg"))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_move_by_photo_to_coordinates(self):
+        move_place(self.trip, "IMG_2.jpg=32.7,-117.2", PACIFIC)
+        self.assertEqual((self.trip.places[1].lat, self.trip.places[1].lon), (32.7, -117.2))
+
+    def test_move_by_title_to_track_time_reorders(self):
+        # 09:55 Pacific = 17:55Z = the first track point; earlier than place 1 (18:00Z), so it moves first.
+        move_place(self.trip, "A location without an image=@09:55", PACIFIC)
+        first = self.trip.places[0]
+        self.assertEqual(first.title, "A location without an image")
+        self.assertAlmostEqual(first.lat, 32.7110, places=6)
+        self.assertEqual(first.time.isoformat(), "2026-12-03T17:55:00+00:00")
+
+    def test_bad_moves_are_refused(self):
+        for spec in ("nope.jpg=1,2", "IMG_2.jpg=-117.2,32.7", "IMG_2.jpg=@23:00", "IMG_2.jpg"):
+            with self.assertRaises(ValueError, msg=spec):
+                move_place(self.trip, spec, PACIFIC)
 
 
 class FakeArcGIS(BaseHTTPRequestHandler):

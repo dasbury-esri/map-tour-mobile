@@ -265,3 +265,62 @@ def add_photo_places(trip: Trip, matches: list[PhotoMatch], display_tz: tzinfo,
         m.reason = f"new place at {how}"
     if trip.places and all(pl.time is not None for pl in trip.places):
         trip.places.sort(key=lambda pl: pl.time)
+
+
+def move_place(trip: Trip, spec: str, display_tz: tzinfo) -> str:
+    """Move one place, chosen by photo file name or by title. Returns a one-line description.
+
+    `spec` is `NAME=LAT,LON` (decimal degrees) or `NAME=@TIME`, which puts the
+    place where the timed track was at TIME. TIME is `HH:MM` or `HH:MM:SS` in
+    `display_tz` on the date of the trip's track (or of the place's own time),
+    or a full ISO 8601 date-time. Moving to a track time also sets the place's
+    time, so the place takes its new position in the tour order.
+    """
+    name, sep, where = spec.rpartition("=")
+    name, where = name.strip(), where.strip()
+    if not sep or not name or not where:
+        raise ValueError(f"--move {spec!r}: expected NAME=LAT,LON or NAME=@HH:MM")
+    hits = [pl for pl in trip.places if any(p.name == name for p in pl.photos)] \
+        or [pl for pl in trip.places if pl.title == name]
+    if not hits:
+        raise ValueError(f"--move {spec!r}: no place has a photo or title called {name!r}")
+    if len(hits) > 1:
+        raise ValueError(f"--move {spec!r}: {len(hits)} places match {name!r}; use a photo file name")
+    place = hits[0]
+    if where.startswith("@"):
+        when = _move_time(trip, place, where[1:], display_tz)
+        pos = position_at(trip, when, timedelta(0))
+        if pos is None:
+            raise ValueError(f"--move {spec!r}: the track has no timed position at {when.isoformat()}")
+        place.lon, place.lat = pos
+        place.time = when
+        desc = f"moved '{place.title}' to the track position at {when.astimezone(display_tz):%H:%M:%S}"
+    else:
+        try:
+            lat_s, lon_s = where.split(",")
+            lat, lon = float(lat_s), float(lon_s)
+        except ValueError:
+            raise ValueError(f"--move {spec!r}: expected LAT,LON in decimal degrees") from None
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            raise ValueError(f"--move {spec!r}: LAT,LON out of range (is it LON,LAT?)")
+        place.lat, place.lon = lat, lon
+        desc = f"moved '{place.title}' to {lat:.6f},{lon:.6f}"
+    if trip.places and all(pl.time is not None for pl in trip.places):
+        trip.places.sort(key=lambda pl: pl.time)
+    return desc
+
+
+def _move_time(trip: Trip, place: Place, text: str, display_tz: tzinfo) -> datetime:
+    if "T" in text or "-" in text[1:]:
+        t = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        return (t if t.tzinfo else t.replace(tzinfo=display_tz)).astimezone(timezone.utc)
+    parts = text.split(":")
+    if len(parts) not in (2, 3):
+        raise ValueError(f"time {text!r}: expected HH:MM or HH:MM:SS")
+    track_times = sorted(t for ln in trip.lines for ts in ln.times for t in ts if t is not None)
+    ref = place.time or (track_times[0] if track_times else None)
+    if ref is None:
+        raise ValueError(f"time {text!r}: no date to apply it to; give a full date-time")
+    day = ref.astimezone(display_tz).date()
+    h, m, sec = (int(x) for x in parts + ["0"] * (3 - len(parts)))
+    return datetime(day.year, day.month, day.day, h, m, sec, tzinfo=display_tz).astimezone(timezone.utc)

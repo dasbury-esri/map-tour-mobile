@@ -22,7 +22,8 @@ from pathlib import Path
 from . import __version__
 from .arcgis_rest import DEFAULT_PORTAL, ArcGISClient, ArcGISError
 from .story import WEBMAP_ITEM_PLACEHOLDER, build_story
-from .trip import add_photo_places, attach_photos_by_time, list_photos, load_trip, write_trip_geojson
+from .trip import (add_photo_places, attach_photos_by_time, list_photos, load_trip, move_place,
+                   write_trip_geojson)
 
 DEFAULT_TZ = "America/Los_Angeles"
 
@@ -48,6 +49,8 @@ def _load_and_match(args) -> tuple:
                                         timedelta(minutes=args.window))
         if not args.no_photo_places:
             add_photo_places(trip, matches, args.photo_tz, timedelta(minutes=args.window))
+    for spec in args.move or []:
+        print(move_place(trip, spec, args.photo_tz))
     return trip, matches
 
 
@@ -72,7 +75,7 @@ def cmd_trip(args) -> int:
 def cmd_maptour(args) -> int:
     trip, matches = _load_and_match(args)
     build = build_story(trip, title=args.title, byline=args.byline, webmap_item_id=args.webmap,
-                        include_track_webmap=not args.no_track)
+                        include_track_webmap=not args.no_track, smooth_m=args.smooth_track)
     out: Path = args.out
     if out.exists() and any(out.iterdir()):
         print(f"error: {out} exists and is not empty", file=sys.stderr)
@@ -96,6 +99,8 @@ def cmd_maptour(args) -> int:
                            "reason": m.reason} for m in matches],
         "warnings": build.warnings,
         "basemap_webmap": args.webmap or ("generated" if build.webmap else None),
+        "track_smoothing_m": args.smooth_track or None,
+        "moves": args.move or [],
     }
     (out / "build.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
 
@@ -183,6 +188,9 @@ def main(argv: list[str] | None = None) -> int:
                         help=f"time zone of photo clocks when the photo has no offset (default {DEFAULT_TZ})")
         sp.add_argument("--window", type=float, default=15,
                         help="max minutes between a photo and its place's time (default 15)")
+        sp.add_argument("--move", action="append", metavar="NAME=LAT,LON|NAME=@HH:MM",
+                        help="move the place with this photo file name (or title) to LAT,LON, or to where "
+                             "the track was at a local time; repeatable")
         sp.add_argument("--no-photo-places", action="store_true",
                         help="leave out photos that match no waypoint, instead of making each its own place")
 
@@ -198,6 +206,8 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--byline", default="", help="story byline")
     sp.add_argument("--webmap", help="item id of an existing web map to use as the tour basemap")
     sp.add_argument("--no-track", action="store_true", help="do not generate a track web map")
+    sp.add_argument("--smooth-track", type=float, default=0, metavar="METRES",
+                    help="smooth the drawn track over this many metres (e.g. 30); default: no smoothing")
     sp.add_argument("--publish", action="store_true", help="create the items in ArcGIS Online")
     sp.add_argument("--portal", default=DEFAULT_PORTAL, help=f"portal URL (default {DEFAULT_PORTAL})")
     sp.add_argument("--username", help="ArcGIS username (ignored when ARCGIS_TOKEN is set)")

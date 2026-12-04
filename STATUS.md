@@ -38,7 +38,10 @@ built. It turns a GPX file plus photos into a private draft StoryMap with a
 guided tour, and a web map that shows the track. Photos that match no
 waypoint become places of their own, so a track-only GPX (the owner's
 Chamberlain Creek Falls Loop export) works. The tour's web map basemap
-reference is confirmed against the builder (S1b fixture). Its tests compare the
+reference is confirmed against the builder (S1b fixture). Optional `--smooth-track`
+(scaled to match ArcGIS Pro's PAEK tolerance, checked on one track) and
+`--move` (place a photo point at given coordinates or at a track time) were
+added on the owner's request. Its tests compare the
 generated story with the S1 fixture and run the upload against a fake server;
 it has not yet been run against ArcGIS Online. No app code has been written.
 

@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .exif import read_photo_info
+from .geom import smooth_line
 from .trip import Trip
 
 MAX_PLACES = 100          # builder limit for a tour built from places
@@ -84,6 +85,7 @@ def _paragraphs(description: str) -> list[str]:
 
 def build_story(trip: Trip, *, title: str | None = None, byline: str = "",
                 webmap_item_id: str | None = None, include_track_webmap: bool = True,
+                smooth_m: float = 0,
                 seed: int | None = None) -> StoryBuild:
     """Return the draft story, the optional track web map and the photo uploads.
 
@@ -167,7 +169,7 @@ def build_story(trip: Trip, *, title: str | None = None, byline: str = "",
     webmap = None
     basemap_item = webmap_item_id
     if not basemap_item and include_track_webmap and trip.lines:
-        webmap = build_track_webmap(trip, title=f"{title} — track")
+        webmap = build_track_webmap(trip, title=f"{title} — track", smooth_m=smooth_m)
         basemap_item = WEBMAP_ITEM_PLACEHOLDER
     elif trip.lines and not include_track_webmap and not webmap_item_id:
         warnings.append("the track is not shown: no web map was requested")
@@ -215,12 +217,16 @@ def trip_extent(trip: Trip) -> tuple[float, float, float, float]:
     return min(xs), min(ys), max(xs), max(ys)
 
 
-def build_track_webmap(trip: Trip, *, title: str) -> dict:
-    """A web map with a topographic basemap and the trip's lines as a feature collection."""
+def build_track_webmap(trip: Trip, *, title: str, smooth_m: float = 0) -> dict:
+    """A web map with a topographic basemap and the trip's lines as a feature collection.
+
+    `smooth_m` > 0 smooths each drawn line (geom.smooth_line); places are not moved.
+    """
     features = []
     for oid, ln in enumerate(trip.lines, start=1):
         features.append({
-            "geometry": {"paths": [[_to_web_mercator(x, y) for x, y in seg] for seg in ln.segments],
+            "geometry": {"paths": [[_to_web_mercator(x, y) for x, y in smooth_line(seg, smooth_m)]
+                                   for seg in ln.segments],
                          "spatialReference": {"wkid": 102100, "latestWkid": 3857}},
             "attributes": {"OBJECTID": oid, "name": ln.name}})
     xmin, ymin, xmax, ymax = trip_extent(trip)
