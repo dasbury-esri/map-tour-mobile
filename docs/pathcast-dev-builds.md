@@ -48,9 +48,17 @@ Each run:
 
 ## Installing with Obtainium
 
-- Add the app from `https://github.com/dasbury-esri/map-tour-mobile`.
+- Add the app from `github.com/dasbury-esri/map-tour-mobile`. Type it rather
+  than pasting it: a mangled URL, such as `https//…`, makes Obtainium treat
+  the page as plain HTML.
+- Check that the options heading reads **"Additional options for GitHub"**.
+  If it says HTML, set **Override source** to **GitHub**. The two options
+  below exist only for the GitHub source.
 - Turn on **Include prereleases**.
 - Set **Filter release titles by regular expression** to `^PathCast dev`.
+  Leave "Custom APK link filter" empty.
+- Optionally, put the certificate SHA-256 above in **Expected signing
+  certificate hashes**.
 
 The certificate fingerprint is in each release's notes. Obtainium, or
 AppVerifier, can compare it with the installed app.
