@@ -1,0 +1,5 @@
+#!/bin/sh
+# commit-msg — map-tour-mobile wrapper: runs upstream's .githooks/commit-msg
+# (refuses a commit message holding a non-noreply email address).
+root=$(git rev-parse --show-toplevel) || exit 1
+exec sh "$root/.githooks/commit-msg" "$@"

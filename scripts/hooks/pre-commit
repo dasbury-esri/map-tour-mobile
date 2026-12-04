@@ -1,0 +1,9 @@
+#!/bin/sh
+# pre-commit — map-tour-mobile wrapper. Runs upstream Geo Trail Maps'
+# .githooks/pre-commit (refuses a non-noreply commit identity), then the
+# project-tracking STATUS.md validator (scripts/hooks/status-pre-commit, an
+# unmodified snapshot of the work-repo template's pre-commit).
+# Installed into .git/hooks/ by scripts/install-hooks.sh.
+root=$(git rev-parse --show-toplevel) || exit 1
+sh "$root/.githooks/pre-commit" "$@" || exit 1
+exec sh "$root/scripts/hooks/status-pre-commit" "$@"

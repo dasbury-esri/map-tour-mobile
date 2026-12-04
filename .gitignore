@@ -12,3 +12,17 @@ captures/
 *.jks
 credentials.env
 keystore.properties
+
+# --- map-tour-mobile (fork additions; work-repo template, macOS clutter) ---
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.DocumentRevisions-V100
+.fseventsd
+.Spotlight-V100
+.TemporaryItems
+.Trashes
+.VolumeIcon.icns
+.apdisk
+*.icloud

@@ -1,0 +1,51 @@
+---
+schema_version: 2
+id: map-tour-mobile
+name: Map Tour Mobile
+domain: work
+confidential: false
+state: active
+health: green
+priority: 0
+next_action: "S1: build a 2-place guided Map Tour by hand (one place with photos, one text-only; web map basemap) so its JSON can be captured as fixtures."
+updated: 2026-12-03
+extra:
+  agents: [copilot-enterprise, claude]
+  phase: S0 repo bootstrap
+---
+
+# Map Tour Mobile
+
+An Android app, forked from Geo Trail Maps, for field trips with a GeoPDF:
+it shows the live GPS position on the map, records a track, and records
+points (photo optional, text-only allowed). The trip is exported as an open
+trip bundle, and a Python publisher turns that bundle into an ArcGIS StoryMaps
+Map Tour. The publisher can also make a pre-trip web map from a GeoPDF or
+GeoTIFF, and export to open storytelling tools (StoryMapJS, MapLibre storymap,
+Terria). Design: `docs/decisions/ADR-002-architecture.md`.
+
+## Current state
+
+The fork exists on GitHub as `dasbury-esri/map-tour-mobile` and its `main`
+matches upstream Geo Trail Maps v0.9.17, plus the project-tracking scaffold
+(this file, agent rules, hooks, ADR-001 and ADR-002). No app or publisher code
+has been written. Nothing has been built or run.
+
+Target: a working prototype for the StoryMaps idea-a-thon planning session on
+Monday 2026-12-07.
+
+## Done
+
+- [x] Fork created on GitHub (owner, 2026-12-03)
+- [x] Tracking scaffold, hook wrappers, ADR-001 (fork branching), ADR-002 (architecture)
+
+## Next
+
+- [ ] S0: owner fills the `[OWNER:]` fields above; owner adds the work-registry row and the hybrid-row note from an approved surface
+- [ ] S1: owner builds a 2-place guided Map Tour by hand (one place with photos, one text-only; web map basemap); its JSON is committed as fixtures. The track is not needed here: the web map specification documents how a track is stored. Adding the GPX exported from Geo Trail Maps is an optional extra fixture
+- [ ] S2: trip bundle schema; photo points and bundle export in the app; own applicationId, signing key and release workflow; owner picks the display name
+- [ ] S3: publisher `maptour` against the S1 fixtures, then `pretrip` (media layer), then `--data-driven`
+- [ ] S4: open exporters — StoryMapJS, MapLibre storymap, Terria; GeoStory/Odyssey assessment note
+- [ ] S5 (later): in-app upload with OAuth PKCE; GeoTIFF in the app; iOS assessment
+
+See `session-logs/` for what actually happened in each session.

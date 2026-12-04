@@ -1,3 +1,7 @@
+> **This is `map-tour-mobile`, a fork of [Geo Trail Maps](https://github.com/dnkextra/geo-trail-maps).**
+> It adds photo points, an open trip-bundle export and publishing to ArcGIS StoryMaps.
+> It is maintained separately from Geo Trail Maps. Project status: [`STATUS.md`](STATUS.md).
+
 # Geo Trail Maps
 
 An offline Android map viewer for geospatial PDFs, with GPS, track recording and trail distances.

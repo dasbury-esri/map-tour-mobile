@@ -1,0 +1,5 @@
+#!/bin/sh
+# pre-push — map-tour-mobile wrapper: runs upstream's .githooks/pre-push
+# (checks every pushed commit and tag for non-noreply email addresses).
+root=$(git rev-parse --show-toplevel) || exit 1
+exec sh "$root/.githooks/pre-push" "$@"
