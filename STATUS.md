@@ -33,9 +33,10 @@ has been written. Nothing has been built or run.
 
 The workspace prompt files `session-log.prompt.md` and `update-status.prompt.md`
 were migrated to two skills under `.agents/skills/` for Copilot Agent Host.
-Structural frontmatter and folder-name checks passed; runtime discovery has not
-yet been exercised in a new Agent Host session, and the source prompts remain
-in place while cleanup is deferred.
+Structural frontmatter and folder-name checks passed. A separate Agent Host
+session discovered both skills, while representative invocation attempts
+confirmed that `disable-model-invocation: true` keeps both as explicit-only
+skills. The source prompts remain in place while cleanup is deferred.
 
 Target: a working prototype for the StoryMaps idea-a-thon planning session on
 Monday 2026-12-07.
