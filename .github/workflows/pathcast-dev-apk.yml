@@ -111,6 +111,26 @@ jobs:
             exit 1
           fi
 
+      - name: Check the app's trip bundle with jsonschema and the publisher
+        # TripBundleTest leaves a sample bundle written by the app's own code. Check it with the
+        # third-party jsonschema package against schema/trip-bundle/, then read it with the publisher.
+        shell: bash
+        run: |
+          sample=app/build/test-output/trip-bundle-sample.trip.zip
+          if [[ ! -f "$sample" ]]; then
+            echo "::error title=No sample trip bundle::TripBundleTest did not write $sample"
+            exit 1
+          fi
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet 'jsonschema>=4.18,<5'
+          "$RUNNER_TEMP/venv/bin/python" scripts/validate_trip_bundle.py "$sample"
+          if ! out=$(python3 publisher/run.py maptour "$sample" --out "$RUNNER_TEMP/maptour-from-app" 2>&1); then
+            echo "$out"
+            echo "::error title=Publisher could not read the app's trip bundle::$(tail -n 8 <<<"$out" | tr '\n' ' ')"
+            exit 1
+          fi
+          echo "$out"
+
       - name: Check the APK with the SDK's own tools
         env:
           EXPECTED_CERT: ${{ vars.PATHCAST_DEV_CERT_SHA256 }}

@@ -37,6 +37,8 @@ data class Feature(
     val time: Long? = if (type == FeatureType.POINT) createdAt else null,
     /** For lines and areas: how solid the line is drawn, 0..1; null for the default ([DEFAULT_OPACITY]). */
     val opacity: Float? = null,
+    /** PathCast: for points, their photos in display order ([PointPhoto]). */
+    val photos: List<PointPhoto> = emptyList(),
 ) {
     /** [opacity], or the default. */
     val lineOpacity: Float get() = opacity?.coerceIn(MIN_OPACITY, 1f) ?: DEFAULT_OPACITY

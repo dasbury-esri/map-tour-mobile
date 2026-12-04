@@ -7,7 +7,7 @@ confidential: false
 state: active
 health: green
 priority: 0
-next_action: "S2 photo points in the app: title, description, photos with attribution on each point, exported as a trip bundle (first dev build installed alongside Geo Trail Maps 2026-12-03)."
+next_action: "Owner: run the PathCast dev APK workflow for the photo-points build, install it, then field-test: points with photos, credit and alt text, Download → Trip, and maptour --publish from the .trip.zip."
 updated: 2026-12-03
 extra:
   agents: [copilot-enterprise, claude]

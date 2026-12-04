@@ -569,6 +569,7 @@ class MapLibrary(private val context: Context) {
         .apply { f.icon?.let { put("icon", it) } }
         .apply { f.time?.let { put("time", it) } }
         .apply { f.opacity?.let { put("opacity", it.toDouble()) } }
+        .apply { if (f.photos.isNotEmpty()) put("photos", photosToJson(f.photos)) }
         .put("points", JSONArray().apply { f.points.forEach { put(JSONArray(listOf(it.lat, it.lon))) } })
 
     private fun layerToJson(l: FeatureLayer) = JSONObject()
@@ -634,8 +635,17 @@ class MapLibrary(private val context: Context) {
             // Points saved by 0.9.12 and before have their time only as when they were added.
             time = if (o.has("time")) o.getLong("time") else if (type == FeatureType.POINT) createdAt else null,
             opacity = if (o.has("opacity")) o.getDouble("opacity").toFloat() else null,
+            photos = o.optJSONArray("photos")?.let(::photosFromJson).orEmpty(),
         )
     }
+
+    // PathCast: a point's photos, by file name in the photos folder.
+    private fun photosToJson(photos: List<PointPhoto>) = JSONArray().apply {
+        photos.forEach { put(JSONObject().put("file", it.file).put("attribution", it.attribution).put("alt", it.alt)) }
+    }
+
+    private fun photosFromJson(a: JSONArray): List<PointPhoto> = List(a.length()) { a.optJSONObject(it) }
+        .mapNotNull { p -> p?.optStringOrNull("file")?.takeIf { PointPhoto.isSafeName(it) }?.let { PointPhoto(it, p.optString("attribution"), p.optString("alt")) } }
 }
 
 /** The string at [key], or null if it's missing, null or empty. */

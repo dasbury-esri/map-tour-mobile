@@ -132,5 +132,10 @@ same place.
 - **Read a bundle:** `maptour` accepts a `.trip.zip` or an unzipped bundle
   folder. A `webmap_item_id` in the manifest becomes the tour basemap unless
   `--webmap` is given.
-- **The app:** S2 will add a "Share trip" export that writes the same format
-  from the phone.
+- **The app (PathCast):** on the map, **Download → Trip** writes a
+  `.trip.zip`: points become places (name → `title`, notes → `description`,
+  time, photos with credit and alt text), recorded lines become tracks with
+  their times, and drawn lines and areas become lines. The writer is
+  `app/src/main/java/org/geotrailmaps/data/TripBundle.kt`. Each CI build
+  validates a sample from it with `scripts/validate_trip_bundle.py`
+  (jsonschema), then reads it with the publisher.

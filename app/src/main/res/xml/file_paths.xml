@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="exports" path="exports/" />
+    <!-- PathCast: the camera app writes new point photos here (PhotoStore). -->
+    <files-path name="photos" path="photos/" />
 </paths>

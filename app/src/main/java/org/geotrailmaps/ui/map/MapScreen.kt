@@ -174,6 +174,7 @@ import org.geotrailmaps.ui.RouteNoticeDialog
 import org.geotrailmaps.ui.ExportDialog
 import org.geotrailmaps.ui.exportAndShare
 import org.geotrailmaps.ui.exportRawPositionsAndShare
+import org.geotrailmaps.ui.exportTripAndShare
 import org.geotrailmaps.data.overlaps
 import org.geotrailmaps.geo.GeoReference
 import org.geotrailmaps.geo.Geodesy
@@ -665,6 +666,11 @@ private fun MapContent(
 
     fun export(name: String, features: List<Feature>, layers: List<FeatureLayer>, kml: Boolean, failed: String) = scope.launch {
         val written = exportAndShare(context, name, features, layers, kml) { replaceMessage(it, "Share", SnackbarDuration.Long) }
+        if (!written) showMessage(failed)
+    }
+
+    fun exportTrip(name: String, features: List<Feature>, failed: String) = scope.launch {
+        val written = exportTripAndShare(context, name, features, title) { replaceMessage(it, "Share", SnackbarDuration.Long) }
         if (!written) showMessage(failed)
     }
 
@@ -1444,6 +1450,10 @@ private fun MapContent(
             export(name, chosen, layers, kml, "Couldn't export the features. Storage may be full.")
         },
         onDismiss = { exporting = false },
+        onDownloadTrip = { name, chosen ->
+            exporting = false
+            exportTrip(name, chosen, "Couldn't export the trip. Storage may be full.")
+        },
     )
 }
 

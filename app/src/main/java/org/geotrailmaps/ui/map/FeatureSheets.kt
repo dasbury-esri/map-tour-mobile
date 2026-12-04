@@ -353,12 +353,14 @@ fun FeatureEditSheet(
     var color by remember(feature.id) { mutableIntStateOf(feature.color) }
     var icon by remember(feature.id) { mutableStateOf(feature.icon) }
     var opacity by remember(feature.id) { mutableFloatStateOf(feature.lineOpacity) }
+    var photos by remember(feature.id) { mutableStateOf(feature.photos) }
 
     fun close() {
         // Untouched, the stored name stays as it is (not trimmed, so not counted as a rename).
         val newName = if (name == feature.name) feature.name else name.trim().ifBlank { feature.name }
         val edited = feature.copy(name = newName, notes = notes, color = color, icon = icon,
             time = if (feature.type == FeatureType.POINT) time else feature.time,
+            photos = if (feature.type == FeatureType.POINT) photos else feature.photos,
             // Left unset while untouched, so it follows the default.
             opacity = if (opacity == feature.lineOpacity) feature.opacity else opacity)
         if (edited != feature) onSave(edited)
@@ -420,6 +422,8 @@ fun FeatureEditSheet(
             NameField(name, defaultName, if (feature.type == FeatureType.POINT) nameCounts else emptyMap()) { name = it }
             OutlinedTextField(notes, { notes = it }, label = { Text("Notes") }, minLines = 2, modifier = Modifier.fillMaxWidth())
             if (feature.type == FeatureType.POINT) TimeRow(time) { time = it }
+            // PathCast: photos for the point's place in a Map Tour.
+            if (feature.type == FeatureType.POINT) key(feature.id) { PhotoRow(photos) { photos = it } }
             // Keyed so a different point gets its own row state, like the fields above.
             if (feature.type == FeatureType.POINT) key(feature.id) { IconRow(icon, recentIcons) { icon = it } }
             Row(Modifier.fillMaxWidth()) {

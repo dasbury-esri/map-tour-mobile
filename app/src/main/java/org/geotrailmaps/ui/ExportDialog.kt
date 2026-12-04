@@ -60,11 +60,14 @@ fun ExportDialog(
     onDismiss: () -> Unit,
     /** Gets the name without extension. */
     onDownloadRaw: ((name: String) -> Unit)? = null,
+    /** PathCast: offers "Trip", a trip bundle for the publisher; gets the name without extension and the chosen features. */
+    onDownloadTrip: ((name: String, features: List<Feature>) -> Unit)? = null,
 ) {
     var name by rememberSaveable { mutableStateOf(defaultName) }
     var format by rememberSaveable { mutableStateOf(if (defaultKml) KML else GPX) }
     val kml = format == KML
     val raw = format == RAW && onDownloadRaw != null
+    val trip = format == TRIP && onDownloadTrip != null
     // The ones unticked, so a feature added while this is open (a track being recorded) is included.
     val unticked = remember { mutableStateMapOf<String, Boolean>() }
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
@@ -80,7 +83,7 @@ fun ExportDialog(
     }
     val picked = features.count { it.id !in unticked }
     fun setAll(items: List<Feature>, on: Boolean) = items.forEach { if (on) unticked.remove(it.id) else unticked[it.id] = true }
-    val fileName = name.trim().replace(Regex("\\.(kml|gpx|csv)$", RegexOption.IGNORE_CASE), "").trim()
+    val fileName = name.trim().replace(Regex("\\.(trip\\.zip|kml|gpx|csv)$", RegexOption.IGNORE_CASE), "").trim()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -95,18 +98,19 @@ fun ExportDialog(
                             value = name,
                             onValueChange = { name = it },
                             label = { Text("File name") },
-                            suffix = { Text(if (raw) ".csv" else if (kml) ".kml" else ".gpx") },
+                            suffix = { Text(if (raw) ".csv" else if (trip) ".trip.zip" else if (kml) ".kml" else ".gpx") },
                             isError = fileName.isEmpty(),
                             supportingText = if (fileName.isEmpty()) ({ Text("Enter a file name") }) else null,
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        val formats = listOf(KML to "KML", GPX to "GPX") + if (onDownloadRaw != null) listOf(RAW to "Raw GPS") else emptyList()
+                        val formats = listOf(KML to "KML", GPX to "GPX") + (if (onDownloadRaw != null) listOf(RAW to "Raw GPS") else emptyList()) +
+                            if (onDownloadTrip != null) listOf(TRIP to "Trip") else emptyList()
                         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                             formats.forEachIndexed { i, (f, label) ->
                                 SegmentedButton(
-                                    selected = format == f || f == GPX && format == RAW && !raw,
+                                    selected = format == f || f == GPX && (format == RAW && !raw || format == TRIP && !trip),
                                     onClick = { format = f },
                                     shape = SegmentedButtonDefaults.itemShape(i, formats.size),
                                     // No check mark: three labels have to fit on a small phone.
@@ -114,6 +118,10 @@ fun ExportDialog(
                                 ) { Text(label, maxLines = 1) }
                             }
                         }
+                        if (trip) Text(
+                            "A trip bundle (ZIP) for PathCast's publisher: points with their titles, notes and photos, plus lines and tracks.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                         if (raw) Text(
                             "Every GPS position taken while this track recorded, including those left out of it, with accuracy, speed and bearing (CSV).",
                             style = MaterialTheme.typography.bodySmall,
@@ -160,7 +168,10 @@ fun ExportDialog(
         confirmButton = {
             TextButton(
                 enabled = fileName.isNotEmpty() && (raw || picked > 0),
-                onClick = { if (raw) onDownloadRaw?.invoke(fileName) else onDownload(fileName, kml, features.filter { it.id !in unticked }) },
+                onClick = {
+                    val chosen = features.filter { it.id !in unticked }
+                    if (raw) onDownloadRaw?.invoke(fileName) else if (trip) onDownloadTrip?.invoke(fileName, chosen) else onDownload(fileName, kml, chosen)
+                },
             ) { Text("Download") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
@@ -170,6 +181,7 @@ fun ExportDialog(
 private const val KML = 0
 private const val GPX = 1
 private const val RAW = 2
+private const val TRIP = 3
 
 /** A checkbox and its label as one tap target, read by TalkBack as one checkbox. */
 @Composable
