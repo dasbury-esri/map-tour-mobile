@@ -39,6 +39,10 @@ confirmed that `disable-model-invocation: true` keeps both as explicit-only
 skills. With runtime behavior verified, the original prompt files were removed
 and no migration cleanup remains pending.
 
+The Chat Customizations Evaluations diagnostics for `update-status` were also
+resolved: schema selection, missing schema handling, overlong `next_action`
+confirmation, and UTC date formatting are now explicit.
+
 Target: a working prototype for the StoryMaps idea-a-thon planning session on
 Monday 2026-12-07.
 
