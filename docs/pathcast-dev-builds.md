@@ -9,6 +9,7 @@ Development APKs of the app are built by GitHub Actions
 | Package ID | `com.davidasbury.pathcast.dev` (installs alongside Geo Trail Maps) |
 | Version | upstream's version + `-pathcast-dev.<run number>`; versionCode = run number + 100 |
 | Signing key | RSA 4096, alias `pathcast-dev`, made by `scripts/pathcast-signing-setup.sh` |
+| Certificate SHA-256 | `c2b44e3a39ca2124faf15c936307e8c17e0c71356efce904246cd0bcb593e14a` (key made 2026-12-03) |
 | Where the key lives | GitHub Actions secrets, plus the owner's KeePassXC; nowhere else |
 | Releases | GitHub pre-releases tagged `pathcast-dev-v…` |
 
