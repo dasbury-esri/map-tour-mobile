@@ -36,7 +36,8 @@ were migrated to two skills under `.agents/skills/` for Copilot Agent Host.
 Structural frontmatter and folder-name checks passed. A separate Agent Host
 session discovered both skills, while representative invocation attempts
 confirmed that `disable-model-invocation: true` keeps both as explicit-only
-skills. The source prompts remain in place while cleanup is deferred.
+skills. With runtime behavior verified, the original prompt files were removed
+and no migration cleanup remains pending.
 
 Target: a working prototype for the StoryMaps idea-a-thon planning session on
 Monday 2026-12-07.
