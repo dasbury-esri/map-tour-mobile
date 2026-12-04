@@ -85,7 +85,8 @@ def cmd_maptour(args) -> int:
                         place_scale=args.place_scale)
     out: Path = args.out
     if out.exists() and any(out.iterdir()):
-        print(f"error: {out} exists and is not empty", file=sys.stderr)
+        print(f"error: {out} exists and is not empty. Each run needs a new, empty --out folder "
+              f"(a past build keeps its record of created items in published.json).", file=sys.stderr)
         return 2
     (out / "photos").mkdir(parents=True, exist_ok=True)
     for src, res_name in build.uploads:

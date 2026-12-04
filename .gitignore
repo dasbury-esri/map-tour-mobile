@@ -30,3 +30,4 @@ keystore.properties
 # --- map-tour-mobile publisher ---
 __pycache__/
 *.egg-info/
+/build-*/
