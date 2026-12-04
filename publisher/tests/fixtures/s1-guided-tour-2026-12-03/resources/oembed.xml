@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+    <oembed>
+      <version>1.0</version>
+      <type>rich</type>
+      <title>Map Tour Mobile test</title>
+      <url>https://storymaps.arcgis.com/stories/e47625fe3aa44c9dbcd587c2020f52f9</url>
+      <author_name>undefined</author_name>
+      <provider_name>ArcGIS StoryMaps</provider_name>
+      <provider_url>https://storymaps.arcgis.com</provider_url>
+      <width>800</width>
+      <height>600</height>
+      <thumbnail_url>https://www.arcgis.com/sharing/rest/content/items/e47625fe3aa44c9dbcd587c2020f52f9/resources/981CMh3xjAXrT_PCLpGcm.jpeg?w=800</thumbnail_url>
+      <thumbnail_height>500</thumbnail_height>
+      <thumbnail_width>700</thumbnail_width>
+      <html><iframe src="https://storymaps.arcgis.com/stories/e47625fe3aa44c9dbcd587c2020f52f9" width="800" height="600" scrolling="yes" frameborder="0" allowfullscreen="true"></iframe></html>
+      <cache_age>86400</cache_age>
+    </oembed>
+    

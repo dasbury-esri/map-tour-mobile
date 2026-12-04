@@ -7,11 +7,11 @@ confidential: false
 state: active
 health: green
 priority: 0
-next_action: "S1: capture the public test Map Tour JSON and add it as fixtures for the trip-bundle implementation."
+next_action: "S3 first, for the Monday 2026-12-07 prototype: publisher `maptour` turns a trip (GPX + photos + notes) into a guided Map Tour, tested against the S1 fixtures."
 updated: 2026-12-03
 extra:
   agents: [copilot-enterprise, claude]
-  phase: S1 fixture capture
+  phase: S3 publisher maptour
 ---
 
 # Map Tour Mobile
@@ -28,9 +28,11 @@ Terria). Design: `docs/decisions/ADR-002-architecture.md`.
 
 The fork exists on GitHub as `dasbury-esri/map-tour-mobile` and its `main`
 matches upstream Geo Trail Maps v0.9.17, plus the project-tracking scaffold
-(this file, agent rules, hooks, ADR-001 and ADR-002). A two-place public
-StoryMaps test is available at
-`https://storymaps.arcgis.com/stories/e47625fe3aa44c9dbcd587c2020f52f9`.
+(this file, agent rules, hooks, ADR-001 and ADR-002). The owner's hand-built
+two-place guided tour (`e47625fe3aa44c9dbcd587c2020f52f9`, public) is captured
+as S1 fixtures in `publisher/tests/fixtures/s1-guided-tour-2026-12-03/`, with
+notes on how the story stores places, photos and points. That tour uses the
+default basemap, so how a tour refers to a web map basemap is still unknown.
 No app or publisher implementation code has been written.
 
 The workspace prompt files `session-log.prompt.md` and `update-status.prompt.md`
@@ -60,12 +62,13 @@ Monday 2026-12-07.
 - [x] Fork created on GitHub (owner, 2026-12-03)
 - [x] Tracking scaffold, hook wrappers, ADR-001 (fork branching), ADR-002 (architecture)
 - [x] Public 2-place Map Tour test (StoryMaps) shared for validation
+- [x] S1: test tour captured as fixtures (2026-12-03)
 
 ## Next
 
 - [ ] Work-machine clone: set the repo-local noreply identity and run `scripts/install-hooks.sh`; owner decides whether to rewrite the five commits that carry the work email
 - [ ] S0: owner adds the work-registry row and the hybrid-row note from an approved surface
-- [ ] S1: owner builds a 2-place guided Map Tour by hand (one place with photos, one text-only; web map basemap); its JSON is committed as fixtures. The track is not needed here: the web map specification documents how a track is stored. Adding the GPX exported from Geo Trail Maps is an optional extra fixture
+- [ ] S1 follow-ups (optional): a tour with a web map basemap; a data-driven tour; the owner-only draft resource
 - [ ] S2: trip bundle schema; photo points and bundle export in the app; own applicationId, signing key and release workflow; owner picks the display name
 - [ ] S3: publisher `maptour` against the S1 fixtures, then `pretrip` (media layer), then `--data-driven`
 - [ ] S4: open exporters — StoryMapJS, MapLibre storymap, Terria; GeoStory/Odyssey assessment note
