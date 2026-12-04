@@ -1,13 +1,19 @@
 package org.geotrailmaps.data
 
+import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import java.io.File
+import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 
 // PathCast: photos on points. Kept in its own file, apart from upstream's, so upstream merges stay easy.
@@ -64,6 +70,34 @@ object PhotoStore {
         } catch (e: Exception) {
             out.delete()
             null
+        }
+    }
+
+    /**
+     * Saves a copy of a photo taken with "Take photo" to the phone's gallery (Pictures/PathCast),
+     * byte for byte so its EXIF stays, so it isn't only inside the app. No permission is needed
+     * to add the app's own pictures. False if it couldn't be saved; the app's copy is kept either way.
+     */
+    fun saveToGallery(context: Context, file: File): Boolean {
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "PathCast_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(file.lastModified())) + ".jpg")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/PathCast")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val uri = try {
+            resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+        } catch (e: Exception) {
+            null
+        } ?: return false
+        return try {
+            resolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } } ?: throw IOException("No output stream")
+            if (resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null) != 1) throw IOException("Not published")
+            true
+        } catch (e: Exception) {
+            runCatching { resolver.delete(uri, null, null) }
+            false
         }
     }
 

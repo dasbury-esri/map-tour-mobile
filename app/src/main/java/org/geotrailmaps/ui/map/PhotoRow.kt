@@ -62,7 +62,7 @@ import org.geotrailmaps.data.PointPhoto
 import java.io.File
 
 // PathCast: a point's photos in its sheet. Removing a photo takes it off the point but keeps the
-// file: a photo taken with "Take photo" has no other copy.
+// file. A photo taken with "Take photo" is also copied to the gallery (Pictures/PathCast).
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -86,7 +86,15 @@ fun PhotoRow(photos: List<PointPhoto>, onChange: (List<PointPhoto>) -> Unit) {
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
         val file = cameraFile?.let(::File) ?: return@rememberLauncherForActivityResult
         cameraFile = null
-        if (taken && file.length() > 0) add(listOf(file.name)) else file.delete()
+        if (taken && file.length() > 0) {
+            add(listOf(file.name))
+            scope.launch {
+                val saved = withContext(Dispatchers.IO) { PhotoStore.saveToGallery(context, file) }
+                if (!saved) Toast.makeText(context, "Photo added to the point, but a copy couldn't be saved to the gallery.", Toast.LENGTH_LONG).show()
+            }
+        } else {
+            file.delete()
+        }
     }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(PointPhoto.MAX_PER_POINT)) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
