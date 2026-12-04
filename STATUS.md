@@ -31,6 +31,12 @@ matches upstream Geo Trail Maps v0.9.17, plus the project-tracking scaffold
 (this file, agent rules, hooks, ADR-001 and ADR-002). No app or publisher code
 has been written. Nothing has been built or run.
 
+The workspace prompt files `session-log.prompt.md` and `update-status.prompt.md`
+were migrated to two skills under `.agents/skills/` for Copilot Agent Host.
+Structural frontmatter and folder-name checks passed; runtime discovery has not
+yet been exercised in a new Agent Host session, and the source prompts remain
+in place while cleanup is deferred.
+
 Target: a working prototype for the StoryMaps idea-a-thon planning session on
 Monday 2026-12-07.
 
