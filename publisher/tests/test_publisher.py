@@ -22,7 +22,8 @@ from helpers import FIXTURE_DIR, GTM_GPX, make_jpeg  # noqa: E402
 from maptour_publisher import cli  # noqa: E402
 from maptour_publisher.exif import read_photo_info  # noqa: E402
 from maptour_publisher.story import WEBMAP_ITEM_PLACEHOLDER, build_story  # noqa: E402
-from maptour_publisher.trip import attach_photos_by_time, load_gpx, load_trip_geojson, write_trip_geojson  # noqa: E402
+from maptour_publisher.trip import (add_photo_places, attach_photos_by_time, load_gpx,  # noqa: E402
+                                    load_trip_geojson, position_at, write_trip_geojson)
 
 PACIFIC = timezone(timedelta(hours=-8))
 
@@ -160,6 +161,26 @@ class FixtureShape(unittest.TestCase):
         self.assertTrue(any("track is not shown" in w for w in b.warnings))
 
 
+class WebMapBasemapFixture(unittest.TestCase):
+    """The basemap reference must match the tour the owner gave a web map in the builder (S1b)."""
+
+    def test_tour_map_and_webmap_resource_match_s1b(self):
+        fx = json.loads((FIXTURE_DIR.parent / "s1b-guided-tour-webmap-2026-12-03" / "data.json").read_text())
+        fx_tm = next(n for n in fx["nodes"].values() if n["type"] == "tour-map")["data"]
+        fx_wm = fx["resources"][fx_tm["basemap"]["value"]]
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "t.gpx").write_text(GTM_GPX)
+            doc = build_story(load_gpx(Path(d) / "t.gpx"), webmap_item_id="8829db8eaad34345b4403b074f14c24d",
+                              seed=4).draft
+        tm = next(n for n in doc["nodes"].values() if n["type"] == "tour-map")["data"]
+        self.assertEqual(set(tm), set(fx_tm))
+        self.assertEqual(tm["mode"], fx_tm["mode"])
+        self.assertEqual(tm["basemap"]["type"], fx_tm["basemap"]["type"])
+        wm = doc["resources"][tm["basemap"]["value"]]
+        self.assertEqual(wm["type"], fx_wm["type"])
+        self.assertEqual(wm["data"], fx_wm["data"])
+
+
 class Gpx(unittest.TestCase):
     def test_geo_trail_maps_gpx(self):
         with tempfile.TemporaryDirectory() as d:
@@ -228,6 +249,51 @@ class PhotoMatching(unittest.TestCase):
         got = {m.photo.name: (m.place.title if m.place else None) for m in res}
         self.assertEqual(got, {"1.jpg": "The Headquarters & Seaport Village",
                                "2.jpg": "A location without an image", "3.jpg": None, "4.jpg": None})
+
+
+class PhotoPlaces(unittest.TestCase):
+    """Photos that match no waypoint become their own places (a track-only GPX has no waypoints)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.d = Path(self.tmp.name)
+        # Track only: drop the waypoints.
+        gpx = "\n".join(l for l in GTM_GPX.split("<trk>")[0].splitlines() if "<metadata>" in l or l.startswith("<?xml") or l.startswith("<gpx"))
+        gpx += "\n<trk>" + GTM_GPX.split("<trk>")[1]
+        (self.d / "t.gpx").write_text(gpx)
+        self.trip = load_gpx(self.d / "t.gpx")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_track_times_are_kept(self):
+        self.assertEqual(self.trip.places, [])
+        self.assertEqual(self.trip.lines[0].times[0][1].isoformat(), "2026-12-03T18:00:00+00:00")
+        self.assertEqual(self.trip.lines[0].times[1], [None, None])
+
+    def test_position_at_interpolates(self):
+        # Halfway in time between 18:00Z (32.7106,-117.1699) and 18:30Z (32.7090,-117.1710).
+        from datetime import datetime
+        lon, lat = position_at(self.trip, datetime(2026, 12, 3, 18, 15, tzinfo=timezone.utc), timedelta(minutes=15))
+        self.assertAlmostEqual(lat, (32.7106 + 32.7090) / 2, places=6)
+        self.assertAlmostEqual(lon, (-117.1699 + -117.1710) / 2, places=6)
+        self.assertIsNone(position_at(self.trip, datetime(2026, 12, 3, 20, 0, tzinfo=timezone.utc),
+                                      timedelta(minutes=15)))
+
+    def test_gps_photo_and_timed_photo_become_places_in_time_order(self):
+        later = make_jpeg(self.d / "b.jpg", taken="2026:12:03 10:20:00", gps=(32.70, -117.18))  # 18:20Z
+        earlier = make_jpeg(self.d / "a.jpg", taken="2026:12:03 10:10:00")                     # 18:10Z, no GPS
+        lost = make_jpeg(self.d / "c.jpg", taken="2026:12:03 13:00:00")                        # no GPS, off track
+        matches = attach_photos_by_time(self.trip, [later, earlier, lost], PACIFIC, timedelta(minutes=15))
+        add_photo_places(self.trip, matches, PACIFIC, timedelta(minutes=15))
+        self.assertEqual([p.title for p in self.trip.places], ["Photo 10:10", "Photo 10:20"])
+        self.assertEqual([p.photos[0].name for p in self.trip.places], ["a.jpg", "b.jpg"])
+        self.assertAlmostEqual(self.trip.places[1].lat, 32.70, places=5)
+        reasons = {m.photo.name: m.reason for m in matches}
+        self.assertIn("track position", reasons["a.jpg"])
+        self.assertIn("GPS", reasons["b.jpg"])
+        self.assertIn("not used", reasons["c.jpg"])
+        build_story(self.trip, seed=3)  # builds without error
 
 
 class FakeArcGIS(BaseHTTPRequestHandler):

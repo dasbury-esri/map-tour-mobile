@@ -38,6 +38,8 @@ class TrackLine:
     name: str
     # Each segment is a list of (lon, lat) pairs.
     segments: list[list[tuple[float, float]]]
+    # Optional, parallel to `segments`: the UTC time of each point (None where unknown).
+    times: list[list[datetime | None]] = field(default_factory=list)
 
 
 @dataclass
@@ -52,6 +54,8 @@ class PhotoMatch:
     photo: Path
     place: Place | None
     reason: str
+    info: PhotoInfo | None = None
+    taken: datetime | None = None  # aware, UTC
 
 
 def load_trip(path: Path) -> Trip:
@@ -107,18 +111,17 @@ def load_gpx(path: Path) -> Trip:
             ))
         elif kind in ("trk", "rte"):
             segs: list[list[tuple[float, float]]] = []
-            if kind == "trk":
-                for s in c:
-                    if _local(s.tag) == "trkseg":
-                        pts = [(float(p.get("lon")), float(p.get("lat"))) for p in s if _local(p.tag) == "trkpt"]
-                        if len(pts) >= 2:
-                            segs.append(pts)
-            else:
-                pts = [(float(p.get("lon")), float(p.get("lat"))) for p in c if _local(p.tag) == "rtept"]
+            times: list[list[datetime | None]] = []
+            groups = [s for s in c if _local(s.tag) == "trkseg"] if kind == "trk" else [c]
+            pt_tag = "trkpt" if kind == "trk" else "rtept"
+            for g in groups:
+                pts = [p for p in g if _local(p.tag) == pt_tag]
                 if len(pts) >= 2:
-                    segs.append(pts)
+                    segs.append([(float(p.get("lon")), float(p.get("lat"))) for p in pts])
+                    times.append([_parse_time(_child_text(p, "time")) for p in pts])
             if segs:
-                lines.append(TrackLine(name=_child_text(c, "name") or f"Line {len(lines) + 1}", segments=segs))
+                lines.append(TrackLine(name=_child_text(c, "name") or f"Line {len(lines) + 1}",
+                                       segments=segs, times=times))
     return Trip(title=title or Path(path).stem, places=places, lines=lines)
 
 
@@ -193,18 +196,18 @@ def attach_photos_by_time(trip: Trip, photos: list[Path], assumed_tz: tzinfo,
         info: PhotoInfo = read_photo_info(ph)
         taken = info.taken_utc(assumed_tz)
         if taken is None:
-            results.append(PhotoMatch(ph, None, "no capture time in the photo's EXIF"))
+            results.append(PhotoMatch(ph, None, "no capture time in the photo's EXIF", info))
             continue
         if not timed:
-            results.append(PhotoMatch(ph, None, "no place in the trip has a time"))
+            results.append(PhotoMatch(ph, None, "no place in the trip has a time", info, taken))
             continue
         best = min(timed, key=lambda pl: abs(pl.time - taken))
         gap = abs(best.time - taken)
         if gap > window:
-            results.append(PhotoMatch(ph, None, f"nearest place '{best.title}' is {_fmt(gap)} away"))
+            results.append(PhotoMatch(ph, None, f"nearest place '{best.title}' is {_fmt(gap)} away", info, taken))
             continue
         best.photos.append(ph)
-        results.append(PhotoMatch(ph, best, f"taken {_fmt(gap)} from the place's time"))
+        results.append(PhotoMatch(ph, best, f"taken {_fmt(gap)} from the place's time", info, taken))
     for pl in trip.places:
         pl.photos.sort(key=lambda p: p.name)
     return results
@@ -213,3 +216,52 @@ def attach_photos_by_time(trip: Trip, photos: list[Path], assumed_tz: tzinfo,
 def _fmt(d: timedelta) -> str:
     s = int(d.total_seconds())
     return f"{s // 60} min {s % 60} s"
+
+
+def position_at(trip: Trip, when: datetime, window: timedelta) -> tuple[float, float] | None:
+    """(lon, lat) on the timed track at `when`, linearly interpolated between track points.
+
+    Outside the track's time span, the nearest end point is used if it is within
+    `window`; otherwise None.
+    """
+    pts = sorted(((t, lon, lat) for ln in trip.lines for seg, ts in zip(ln.segments, ln.times)
+                  for (lon, lat), t in zip(seg, ts) if t is not None), key=lambda x: x[0])
+    if not pts:
+        return None
+    if when <= pts[0][0]:
+        return (pts[0][1], pts[0][2]) if pts[0][0] - when <= window else None
+    if when >= pts[-1][0]:
+        return (pts[-1][1], pts[-1][2]) if when - pts[-1][0] <= window else None
+    for (t0, x0, y0), (t1, x1, y1) in zip(pts, pts[1:]):
+        if t0 <= when <= t1:
+            f = (when - t0) / (t1 - t0) if t1 > t0 else 0.0
+            return (x0 + f * (x1 - x0), y0 + f * (y1 - y0))
+    return None
+
+
+def add_photo_places(trip: Trip, matches: list[PhotoMatch], display_tz: tzinfo,
+                     window: timedelta) -> None:
+    """Turn every unmatched photo into a place of its own, then put the places in time order.
+
+    The place goes at the photo's GPS position or, without one, where the timed
+    track was when the photo was taken. Its title is "Photo HH:MM" in
+    `display_tz`, for the owner to rename in the builder or in trip.geojson.
+    """
+    for m in matches:
+        if m.place is not None:
+            continue
+        info = m.info or read_photo_info(m.photo)
+        if info.lat is not None and info.lon is not None:
+            lon, lat, how = info.lon, info.lat, "the photo's GPS position"
+        elif m.taken is not None and (pos := position_at(trip, m.taken, window)) is not None:
+            (lon, lat), how = pos, "the track position at the photo's time"
+        else:
+            m.reason += "; no GPS in the photo and no track position at its time, so it is not used"
+            continue
+        title = f"Photo {m.taken.astimezone(display_tz):%H:%M}" if m.taken else m.photo.stem
+        place = Place(title=title, description="", lat=lat, lon=lon, time=m.taken, photos=[m.photo])
+        trip.places.append(place)
+        m.place = place
+        m.reason = f"new place at {how}"
+    if trip.places and all(pl.time is not None for pl in trip.places):
+        trip.places.sort(key=lambda pl: pl.time)

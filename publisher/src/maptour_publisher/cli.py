@@ -22,7 +22,7 @@ from pathlib import Path
 from . import __version__
 from .arcgis_rest import DEFAULT_PORTAL, ArcGISClient, ArcGISError
 from .story import WEBMAP_ITEM_PLACEHOLDER, build_story
-from .trip import attach_photos_by_time, list_photos, load_trip, write_trip_geojson
+from .trip import add_photo_places, attach_photos_by_time, list_photos, load_trip, write_trip_geojson
 
 DEFAULT_TZ = "America/Los_Angeles"
 
@@ -46,6 +46,8 @@ def _load_and_match(args) -> tuple:
     if args.photos:
         matches = attach_photos_by_time(trip, list_photos(args.photos), args.photo_tz,
                                         timedelta(minutes=args.window))
+        if not args.no_photo_places:
+            add_photo_places(trip, matches, args.photo_tz, timedelta(minutes=args.window))
     return trip, matches
 
 
@@ -181,6 +183,8 @@ def main(argv: list[str] | None = None) -> int:
                         help=f"time zone of photo clocks when the photo has no offset (default {DEFAULT_TZ})")
         sp.add_argument("--window", type=float, default=15,
                         help="max minutes between a photo and its place's time (default 15)")
+        sp.add_argument("--no-photo-places", action="store_true",
+                        help="leave out photos that match no waypoint, instead of making each its own place")
 
     sp = sub.add_parser("trip", help="write an editable trip.geojson")
     common(sp)

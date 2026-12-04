@@ -16,9 +16,10 @@ alternatively pass an offset such as `--photo-tz -08:00`.
    trip's photos, to a computer.
 3. **Build** (offline, nothing uploaded):
 
+   From the repository root (nothing to install):
+
    ```sh
-   cd publisher
-   python -m maptour_publisher maptour walk.gpx --photos photos/ --out build-walk/ --title "Seaport walk"
+   python3 publisher/run.py maptour walk.gpx --photos photos/ --out build-walk/ --title "Seaport walk"
    ```
 
    - Every GPX waypoint becomes a place. Its name is the title, and its notes
@@ -29,9 +30,14 @@ alternatively pass an offset such as `--photo-tz -08:00`.
      was taken, within 15 minutes (`--window`).
    - A photo's clock is read as Pacific time unless the photo records its own
      offset (`--photo-tz`).
-   - Unmatched photos are listed and left out.
+   - **A photo that matches no waypoint becomes its own place**, titled
+     "Photo HH:MM" (rename it in the builder). It goes at the photo's GPS
+     position or, without GPS, where the timed track was when the photo was
+     taken. This is how a track-only GPX (no waypoints) still gets places.
+     Use `--no-photo-places` to leave such photos out instead.
+   - When every place has a time, places are ordered by time.
 4. **Check or fix photo assignments (optional):**
-   - Run `python -m maptour_publisher trip walk.gpx --photos photos/ --out trip.geojson`.
+   - Run `python3 publisher/run.py trip walk.gpx --photos photos/ --out trip.geojson`.
    - Edit `photos`, `title` and `description` in `trip.geojson`.
    - Then build from `trip.geojson` instead of the GPX.
 5. **Publish:** run the same `maptour` command with `--publish`. It:
@@ -64,9 +70,11 @@ alternatively pass an offset such as `--photo-tz -08:00`.
   `smdraftresourceid:draft.json`, then resources) is the one the Classic
   Converter app uses in production. The tests run it against a fake server,
   not ArcGIS Online.
-- **UNVERIFIED:** the web map basemap reference in the tour (copied from the
-  Converter, not captured from the builder), and the track web map JSON
-  (written from the web map specification).
+- **The web map basemap reference** in the tour matches the S1b fixture,
+  captured from the builder.
+- **UNVERIFIED:** the track web map JSON, a feature collection written from
+  the web map specification. The owner's builder-made web map used a hosted
+  feature layer instead, which needs the publish privilege.
 - **The real check** is opening the first generated story in the builder.
 - **Limits:** at most 100 places, and 5 photos per place; extra photos are
   dropped with a warning. JPEG and PNG only.
@@ -75,5 +83,5 @@ alternatively pass an offset such as `--photo-tz -08:00`.
 
 ```sh
 cd publisher
-python -m unittest discover -s tests
+python3 -m unittest discover -s tests
 ```

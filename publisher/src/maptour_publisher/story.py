@@ -5,10 +5,11 @@ The story structure follows the S1 fixture
 a tour the owner built by hand in the StoryMaps builder. Esri does not document
 this schema.
 
-UNVERIFIED parts:
-- How the tour map refers to a web map basemap. This follows the Classic
-  Converter app's `createTourMapNode` (`basemap: {type: "resource", value:
-  <webmap resource>}`). S1 did not capture a tour with a web map.
+The tour map's web map basemap reference matches the S1b fixture
+(publisher/tests/fixtures/s1b-guided-tour-webmap-2026-12-03/), captured from
+the builder.
+
+UNVERIFIED:
 - The web map JSON for the track. It is written from the web map specification
   (feature collection in Web Mercator); no captured example backs it yet.
 """
@@ -162,7 +163,7 @@ def build_story(trip: Trip, *, title: str | None = None, byline: str = "",
             place["media"] = car_id
         tour_places.append(place)
 
-    tour_map_data: dict = {"geometries": geometries}
+    tour_map_data: dict = {"geometries": geometries, "mode": "2d"}
     webmap = None
     basemap_item = webmap_item_id
     if not basemap_item and include_track_webmap and trip.lines:
@@ -250,6 +251,6 @@ def build_track_webmap(trip: Trip, *, title: str) -> dict:
             "spatialReference": sr,
             "authoringApp": "map-tour-mobile",
             "authoringAppVersion": "0.1",
-            "version": "2.24",
+            "version": "2.38",
         },
     }

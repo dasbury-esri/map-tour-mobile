@@ -35,7 +35,10 @@ notes on how the story stores places, photos and points. That tour uses the
 default basemap, so how a tour refers to a web map basemap is still unknown.
 The publisher's `maptour` command (`publisher/`, standard-library Python) is
 built. It turns a GPX file plus photos into a private draft StoryMap with a
-guided tour, and a web map that shows the track. Its tests compare the
+guided tour, and a web map that shows the track. Photos that match no
+waypoint become places of their own, so a track-only GPX (the owner's
+Chamberlain Creek Falls Loop export) works. The tour's web map basemap
+reference is confirmed against the builder (S1b fixture). Its tests compare the
 generated story with the S1 fixture and run the upload against a fake server;
 it has not yet been run against ArcGIS Online. No app code has been written.
 
