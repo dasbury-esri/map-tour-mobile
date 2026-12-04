@@ -50,7 +50,13 @@ jobs:
           java-version: '21'
 
       - name: Install Android SDK packages
-        run: sdkmanager 'platforms;android-37.0' "build-tools;$BUILD_TOOLS_VERSION"
+        run: |
+          build_tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION"
+          if [[ ! -f "$ANDROID_HOME/platforms/android-37.0/android.jar" ||
+                ! -x "$build_tools/aapt2" || ! -x "$build_tools/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" \
+              'platforms;android-37.0' "build-tools;$BUILD_TOOLS_VERSION"
+          fi
 
       - name: Choose the APK version
         id: version
@@ -168,7 +174,12 @@ jobs:
           merge-multiple: true
 
       - name: Install APK signing tools
-        run: sdkmanager "build-tools;$BUILD_TOOLS_VERSION"
+        run: |
+          build_tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION"
+          if [[ ! -x "$build_tools/aapt2" || ! -x "$build_tools/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" \
+              "build-tools;$BUILD_TOOLS_VERSION"
+          fi
 
       - name: Sign and verify the APK
         id: sign
