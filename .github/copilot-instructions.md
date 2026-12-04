@@ -1,4 +1,4 @@
-<!-- template_version: 4 — bump in project-tracking/docs/templates/work-repo when this file changes (ADR-024 D7); compare against the copy in each work repo -->
+<!-- template_version: 5 — bump in project-tracking/docs/templates/work-repo when this file changes (ADR-024 D7); compare against the copy in each work repo -->
 # Copilot custom instructions — work project (project-tracking conventions)
 
 These instructions make this repository conform to the **project-tracking**
@@ -7,7 +7,7 @@ across every project. Follow them whenever you create or update tracking files
 (`STATUS.md`, `session-logs/`).
 
 This is a snapshot of the conventions as of **`schema_version: 2`**
-(**`template_version: 4`** — see the comment at the top of this file). The
+(**`template_version: 5`** — see the comment at the top of this file). The
 canonical source lives in the owner's personal `project-tracking` repo and
 **cannot be reached from here** (see "Boundary" below). If the owner tells you
 the schema version has bumped, ask them for the new contract — do not invent
@@ -90,6 +90,14 @@ Use `session-logs/SESSION-LOG-TEMPLATE.md` as the structure. Write in **past
 tense**, in terms a **manager could read directly** — these entries are quoted
 verbatim in weekly reports. Good: "Fixed the community-tools export — it was
 silently dropping the last record." Bad: "fixed the thing."
+
+Every item the session created, changed or deleted **outside** the repo is
+listed in its log: for an ArcGIS Online item, its title, type, item ID, URL and
+sharing level. A reader must be able to find, and clean up, everything a session
+left behind from the logs alone.
+
+The procedures live as skills under `.agents/skills/` (`session-log`,
+`update-status`), invoked explicitly by name.
 
 ---
 

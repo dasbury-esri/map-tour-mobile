@@ -16,7 +16,9 @@ Rules:
 - Under v2, `next_action` is limited to 400 characters. Do not truncate or
   rewrite an owner's value merely to make validation; obtain their decision.
   If owner confirmation is unavailable, leave `next_action` unchanged, flag validation as blocked, and include `[OWNER: shorten next_action to <=400 chars]` in the diff notes.
-- Set `updated` to the current UTC date in `YYYY-MM-DD` format.
+- Set `updated` to the current calendar date in the owner's time zone
+  (America/Los_Angeles), formatted `YYYY-MM-DD`. Not UTC: a UTC date runs a
+  day ahead every evening Pacific time.
 - You MAY set `id` (only if empty — it is immutable once set), `name`,
   `confidential` (default `false`), and anything under `extra` (e.g. `role`,
   `phase`).
@@ -29,9 +31,3 @@ Rules:
 
 If you are unsure of a value, leave the `[OWNER: ...]` placeholder rather than
 guessing. Then show me the diff.
-
-## Migration note
-
-The source prompt contained the unsupported prompt frontmatter key
-`agent: agent`. Prompt agents and skills do not expose this key with equivalent
-semantics, so it was not copied into skill frontmatter.

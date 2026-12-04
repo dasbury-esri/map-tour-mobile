@@ -8,7 +8,7 @@ state: active
 health: green
 priority: 0
 next_action: "S1: capture the public test Map Tour JSON and add it as fixtures for the trip-bundle implementation."
-updated: 2026-12-04
+updated: 2026-12-03
 extra:
   agents: [copilot-enterprise, claude]
   phase: S1 fixture capture
@@ -42,8 +42,15 @@ skills. With runtime behavior verified, the original prompt files were removed
 and no migration cleanup remains pending.
 
 The Chat Customizations Evaluations diagnostics for `update-status` were also
-resolved: schema selection, missing schema handling, overlong `next_action`
-confirmation, and UTC date formatting are now explicit.
+resolved: schema selection, missing schema handling and overlong `next_action`
+confirmation are now explicit. Dates use the owner's time zone
+(America/Los_Angeles), not UTC (template v5). Both skills are now part of the
+work-repo template (v5) for future hybrid repos, and session logs must list
+every item created outside the repo.
+
+Five commits pushed from the work machine carry the work email address as
+author. The fork is public, so that address is now in public history; how to
+handle it is an open owner decision.
 
 Target: a working prototype for the StoryMaps idea-a-thon planning session on
 Monday 2026-12-07.
@@ -56,7 +63,8 @@ Monday 2026-12-07.
 
 ## Next
 
-- [ ] S0: owner fills the `[OWNER:]` fields above; owner adds the work-registry row and the hybrid-row note from an approved surface
+- [ ] Work-machine clone: set the repo-local noreply identity and run `scripts/install-hooks.sh`; owner decides whether to rewrite the five commits that carry the work email
+- [ ] S0: owner adds the work-registry row and the hybrid-row note from an approved surface
 - [ ] S1: owner builds a 2-place guided Map Tour by hand (one place with photos, one text-only; web map basemap); its JSON is committed as fixtures. The track is not needed here: the web map specification documents how a track is stored. Adding the GPX exported from Geo Trail Maps is an optional extra fixture
 - [ ] S2: trip bundle schema; photo points and bundle export in the app; own applicationId, signing key and release workflow; owner picks the display name
 - [ ] S3: publisher `maptour` against the S1 fixtures, then `pretrip` (media layer), then `--data-driven`
