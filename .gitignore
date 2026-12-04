@@ -26,3 +26,7 @@ keystore.properties
 .VolumeIcon.icns
 .apdisk
 *.icloud
+
+# --- map-tour-mobile publisher ---
+__pycache__/
+*.egg-info/

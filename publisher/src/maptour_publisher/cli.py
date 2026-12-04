@@ -1,0 +1,209 @@
+"""Command line: `maptour-publisher trip ...` and `maptour-publisher maptour ...`.
+
+trip     GPX (+ photos) -> editable trip.geojson, so photo assignments can be checked
+         and corrected by hand before publishing.
+maptour  GPX or trip.geojson (+ photos) -> a build folder (draft.json, webmap.json,
+         photos, build.json). With --publish it also creates the items in ArcGIS
+         Online: the track web map, then a draft StoryMap with the photos and
+         draft.json as resources. Open the printed builder URL to review and publish.
+"""
+
+from __future__ import annotations
+
+import argparse
+import getpass
+import json
+import os
+import shutil
+import sys
+from datetime import datetime, timedelta, timezone, tzinfo
+from pathlib import Path
+
+from . import __version__
+from .arcgis_rest import DEFAULT_PORTAL, ArcGISClient, ArcGISError
+from .story import WEBMAP_ITEM_PLACEHOLDER, build_story
+from .trip import attach_photos_by_time, list_photos, load_trip, write_trip_geojson
+
+DEFAULT_TZ = "America/Los_Angeles"
+
+
+def _tz(value: str) -> tzinfo:
+    """An IANA zone name, or a fixed offset written +HH:MM / -HH:MM."""
+    if value and value[0] in "+-" and len(value) == 6 and value[3] == ":":
+        sign = -1 if value[0] == "-" else 1
+        return timezone(sign * timedelta(hours=int(value[1:3]), minutes=int(value[4:6])))
+    try:
+        from zoneinfo import ZoneInfo
+        return ZoneInfo(value)
+    except Exception as e:  # ZoneInfoNotFoundError, or no tz database (Windows without tzdata)
+        raise argparse.ArgumentTypeError(
+            f"unknown time zone {value!r} ({e}); use an offset like -08:00, or `pip install tzdata`")
+
+
+def _load_and_match(args) -> tuple:
+    trip = load_trip(args.trip)
+    matches = []
+    if args.photos:
+        matches = attach_photos_by_time(trip, list_photos(args.photos), args.photo_tz,
+                                        timedelta(minutes=args.window))
+    return trip, matches
+
+
+def _print_matches(matches) -> None:
+    if not matches:
+        return
+    print("Photos:")
+    for m in matches:
+        where = f"-> {m.place.title}" if m.place else "-> NOT USED"
+        print(f"  {m.photo.name} {where} ({m.reason})")
+
+
+def cmd_trip(args) -> int:
+    trip, matches = _load_and_match(args)
+    write_trip_geojson(trip, args.out)
+    _print_matches(matches)
+    print(f"Wrote {args.out}: {len(trip.places)} places, {len(trip.lines)} lines. "
+          f"Edit titles, descriptions and photo lists there, then run `maptour` on it.")
+    return 0
+
+
+def cmd_maptour(args) -> int:
+    trip, matches = _load_and_match(args)
+    build = build_story(trip, title=args.title, byline=args.byline, webmap_item_id=args.webmap,
+                        include_track_webmap=not args.no_track)
+    out: Path = args.out
+    if out.exists() and any(out.iterdir()):
+        print(f"error: {out} exists and is not empty", file=sys.stderr)
+        return 2
+    (out / "photos").mkdir(parents=True, exist_ok=True)
+    for src, res_name in build.uploads:
+        shutil.copy2(src, out / "photos" / res_name)
+    (out / "draft.json").write_text(json.dumps(build.draft, ensure_ascii=False, indent=1), encoding="utf-8")
+    if build.webmap:
+        (out / "webmap.json").write_text(json.dumps(build.webmap, ensure_ascii=False, indent=1), encoding="utf-8")
+    title = build.draft["nodes"][build.draft["nodes"][build.draft["root"]]["children"][0]]["data"]["title"]
+    manifest = {
+        "title": title,
+        "built": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "publisher_version": __version__,
+        "source": str(Path(args.trip).name),
+        "places": len(trip.places),
+        "lines": len(trip.lines),
+        "uploads": [{"source": str(s), "resource": r} for s, r in build.uploads],
+        "photo_matches": [{"photo": m.photo.name, "place": m.place.title if m.place else None,
+                           "reason": m.reason} for m in matches],
+        "warnings": build.warnings,
+        "basemap_webmap": args.webmap or ("generated" if build.webmap else None),
+    }
+    (out / "build.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    _print_matches(matches)
+    for w in build.warnings:
+        print(f"warning: {w}")
+    print(f"Built {out}: {len(trip.places)} places, {len(build.uploads)} photos, "
+          f"track web map: {'yes' if build.webmap else 'no'}.")
+    if not args.publish:
+        print("Nothing was uploaded. Add --publish to create the items in ArcGIS Online.")
+        return 0
+    return _publish(out, title, args)
+
+
+def _client(args) -> ArcGISClient:
+    token = os.environ.get("ARCGIS_TOKEN")
+    if token:
+        return ArcGISClient(token, args.portal)
+    username = args.username or input("ArcGIS username: ").strip()
+    password = getpass.getpass(f"Password for {username}: ")
+    return ArcGISClient.sign_in(username, password, args.portal)
+
+
+def _publish(out: Path, title: str, args) -> int:
+    created: list[tuple[str, str, str]] = []  # (type, id, title)
+    try:
+        client = _client(args)
+        print(f"Signed in as {client.username} at {client.portal}")
+        draft_text = (out / "draft.json").read_text(encoding="utf-8")
+        webmap_path = out / "webmap.json"
+        if webmap_path.exists():
+            wm = json.loads(webmap_path.read_text(encoding="utf-8"))
+            wm_id = client.add_item(
+                title=wm["title"], item_type="Web Map",
+                type_keywords=["ArcGIS Online", "Explorer Web Map", "Map", "Online Map", "Web Map"],
+                tags=["map-tour-mobile"], snippet="Track for a Map Tour built by map-tour-mobile",
+                text=json.dumps(wm["data"]), extent=tuple(wm["extent_lonlat"]))
+            created.append(("Web Map", wm_id, wm["title"]))
+            print(f"Created web map {wm_id}")
+            draft_text = draft_text.replace(WEBMAP_ITEM_PLACEHOLDER, wm_id)
+        story_id = client.add_item(
+            title=title, item_type="StoryMap", type_keywords=["StoryMap", "smdraftresourceid:draft.json"],
+            tags=["map-tour-mobile"], snippet="Map Tour built by map-tour-mobile")
+        created.append(("StoryMap", story_id, title))
+        print(f"Created draft story {story_id}")
+        photos = sorted((out / "photos").iterdir())
+        for i, p in enumerate(photos, 1):
+            client.add_resource_file(story_id, p.name, p)
+            print(f"  uploaded photo {i}/{len(photos)}")
+        client.add_resource(story_id, "draft.json", draft_text.encode("utf-8"), "application/json")
+        print("  uploaded draft.json")
+    except (ArcGISError, OSError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        if created:
+            print("Items created before the error (delete them or re-run into a new folder):", file=sys.stderr)
+            for t, i, n in created:
+                print(f"  {t} {i} '{n}'", file=sys.stderr)
+        _write_published(out, args.portal, created, complete=False)
+        return 1
+    _write_published(out, args.portal, created, complete=True)
+    print("\nItems created (list these in the session log):")
+    for t, i, n in created:
+        print(f"  {t:9} {i}  '{n}'  {args.portal}/home/item.html?id={i}  private")
+    print(f"\nOpen the draft in the builder, check it, then Publish:\n  "
+          f"https://storymaps.arcgis.com/stories/{story_id}/edit")
+    return 0
+
+
+def _write_published(out: Path, portal: str, created, complete: bool) -> None:
+    rec = {"complete": complete, "portal": portal,
+           "items": [{"type": t, "id": i, "title": n} for t, i, n in created]}
+    (out / "published.json").write_text(json.dumps(rec, indent=1, ensure_ascii=False), encoding="utf-8")
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="maptour-publisher", description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--version", action="version", version=__version__)
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    def common(sp):
+        sp.add_argument("trip", type=Path, help="GPX file (e.g. a Geo Trail Maps export) or trip.geojson")
+        sp.add_argument("--photos", type=Path, help="folder of JPEG/PNG photos to match to places by time")
+        sp.add_argument("--photo-tz", type=_tz, default=_tz(DEFAULT_TZ),
+                        help=f"time zone of photo clocks when the photo has no offset (default {DEFAULT_TZ})")
+        sp.add_argument("--window", type=float, default=15,
+                        help="max minutes between a photo and its place's time (default 15)")
+
+    sp = sub.add_parser("trip", help="write an editable trip.geojson")
+    common(sp)
+    sp.add_argument("--out", type=Path, required=True, help="trip.geojson to write")
+    sp.set_defaults(func=cmd_trip)
+
+    sp = sub.add_parser("maptour", help="build (and with --publish, create) a guided Map Tour")
+    common(sp)
+    sp.add_argument("--out", type=Path, required=True, help="new, empty build folder")
+    sp.add_argument("--title", help="story title (default: the trip name)")
+    sp.add_argument("--byline", default="", help="story byline")
+    sp.add_argument("--webmap", help="item id of an existing web map to use as the tour basemap")
+    sp.add_argument("--no-track", action="store_true", help="do not generate a track web map")
+    sp.add_argument("--publish", action="store_true", help="create the items in ArcGIS Online")
+    sp.add_argument("--portal", default=DEFAULT_PORTAL, help=f"portal URL (default {DEFAULT_PORTAL})")
+    sp.add_argument("--username", help="ArcGIS username (ignored when ARCGIS_TOKEN is set)")
+    sp.set_defaults(func=cmd_maptour)
+
+    args = p.parse_args(argv)
+    if args.cmd == "maptour" and args.webmap and len(args.webmap) != 32:
+        p.error("--webmap must be a 32-character item id")
+    try:
+        return args.func(args)
+    except (ValueError, OSError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2

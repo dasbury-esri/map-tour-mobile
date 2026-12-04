@@ -1,0 +1,320 @@
+"""Tests for the maptour publisher. Run from publisher/: python3 -m unittest discover -s tests"""
+
+from __future__ import annotations
+
+import email.parser
+import email.policy
+import json
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.parse
+from datetime import timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from helpers import FIXTURE_DIR, GTM_GPX, make_jpeg  # noqa: E402
+from maptour_publisher import cli  # noqa: E402
+from maptour_publisher.exif import read_photo_info  # noqa: E402
+from maptour_publisher.story import WEBMAP_ITEM_PLACEHOLDER, build_story  # noqa: E402
+from maptour_publisher.trip import attach_photos_by_time, load_gpx, load_trip_geojson, write_trip_geojson  # noqa: E402
+
+PACIFIC = timezone(timedelta(hours=-8))
+
+
+def referenced_ids(doc: dict) -> tuple[set[str], set[str]]:
+    """Every node id and resource id the document refers to (an independent walk of the graph)."""
+    nodes, res = {doc["root"]}, set()
+
+    def visit(v):
+        if isinstance(v, str):
+            if v.startswith("n-"):
+                nodes.add(v)
+            elif v.startswith("r-"):
+                res.add(v)
+        elif isinstance(v, list):
+            for x in v:
+                visit(x)
+        elif isinstance(v, dict):
+            for k, x in v.items():
+                if k not in ("text", "title", "summary", "byline", "id"):
+                    visit(x)
+    for n in doc["nodes"].values():
+        visit(n.get("children", []))
+        visit(n.get("data", {}))
+    return nodes, res
+
+
+class FixtureShape(unittest.TestCase):
+    """The generated draft must have the same shape as the tour the owner built in the builder."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.fx = json.loads((FIXTURE_DIR / "data.json").read_text())
+        cls.tmp = tempfile.TemporaryDirectory()
+        d = Path(cls.tmp.name)
+        (d / "t.gpx").write_text(GTM_GPX)
+        trip = load_gpx(d / "t.gpx")
+        trip.places[0].photos.append(make_jpeg(d / "a.jpg", width=700, height=500))
+        cls.build = build_story(trip, title="Map Tour Mobile test", byline="David Asbury", seed=1)
+        cls.doc = cls.build.draft
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    @staticmethod
+    def of_type(doc, t):
+        return [n for n in doc["nodes"].values() if n["type"] == t]
+
+    def test_story_children_in_fixture_order(self):
+        def child_types(doc):
+            return [doc["nodes"][c]["type"] for c in doc["nodes"][doc["root"]]["children"]]
+        self.assertEqual(child_types(self.doc), child_types(self.fx))
+        self.assertEqual(self.doc["nodes"][self.doc["root"]].keys(), self.fx["nodes"][self.fx["root"]].keys())
+
+    def test_tour_node_keys(self):
+        mine, theirs = self.of_type(self.doc, "tour")[0]["data"], self.of_type(self.fx, "tour")[0]["data"]
+        self.assertEqual(mine.keys(), theirs.keys())
+        for k in ("type", "subtype", "narrativePanelPosition", "narrativePanelSize"):
+            self.assertEqual(mine[k], theirs[k], k)
+
+    def test_place_keys_with_and_without_photo(self):
+        mine = self.of_type(self.doc, "tour")[0]["data"]["places"]
+        theirs = self.of_type(self.fx, "tour")[0]["data"]["places"]
+        self.assertEqual(set(mine[0]), set(theirs[0]))  # with media
+        self.assertEqual(set(mine[1]), set(theirs[1]))  # text only: no "media" key
+        self.assertNotIn("media", mine[1])
+
+    def test_place_references_resolve_like_fixture(self):
+        for doc in (self.fx, self.doc):
+            tour = self.of_type(doc, "tour")[0]["data"]
+            geoms = doc["nodes"][tour["map"]]["data"]["geometries"]
+            for pl in tour["places"]:
+                self.assertIn(pl["featureId"], geoms)
+                self.assertEqual(doc["nodes"][pl["title"]]["data"]["type"], "h3")
+                for c in pl["contents"]:
+                    self.assertEqual(doc["nodes"][c]["data"]["type"], "paragraph")
+                if "media" in pl:
+                    car = doc["nodes"][pl["media"]]
+                    self.assertEqual(car["type"], "carousel")
+                    for ch in car["children"]:
+                        self.assertEqual(doc["nodes"][ch]["type"], "image")
+
+    def test_geometry_shape(self):
+        fx_geom = next(iter(self.of_type(self.fx, "tour-map")[0]["data"]["geometries"].values()))
+        for g in self.of_type(self.doc, "tour-map")[0]["data"]["geometries"].values():
+            self.assertLessEqual(set(g), set(fx_geom))
+            self.assertEqual(g["type"], fx_geom["type"])
+            self.assertEqual(set(g["nodes"][0]), set(fx_geom["nodes"][0]))
+
+    def test_text_and_image_nodes(self):
+        fx_text = self.of_type(self.fx, "text")
+        fx_h3 = next(n for n in fx_text if n["data"]["type"] == "h3")
+        h3 = [n for n in self.of_type(self.doc, "text") if n["data"]["type"] == "h3"][0]
+        self.assertEqual(set(h3), set(fx_h3))
+        self.assertEqual(h3["config"], fx_h3["config"])
+        img, fx_img = self.of_type(self.doc, "image")[0], self.of_type(self.fx, "image")[0]
+        self.assertEqual(set(img["data"]), set(fx_img["data"]))
+        res = self.doc["resources"][img["data"]["image"]]
+        fx_res = self.fx["resources"][fx_img["data"]["image"]]
+        self.assertEqual(res["type"], fx_res["type"])
+        self.assertEqual(set(res["data"]), set(fx_res["data"]))
+        self.assertEqual(res["data"]["provider"], "item-resource")
+        self.assertEqual((res["data"]["width"], res["data"]["height"]), (700, 500))
+
+    def test_every_reference_exists(self):
+        for doc in (self.fx, self.doc):
+            nodes, res = referenced_ids(doc)
+            self.assertLessEqual(nodes, set(doc["nodes"]))
+            self.assertLessEqual(res, set(doc["resources"]))
+
+    def test_text_is_escaped_and_split_into_paragraphs(self):
+        tour = self.of_type(self.doc, "tour")[0]["data"]
+        p0 = tour["places"][0]
+        self.assertEqual(self.doc["nodes"][p0["title"]]["data"]["text"], "The Headquarters &amp; Seaport Village")
+        paras = [self.doc["nodes"][c]["data"]["text"] for c in p0["contents"]]
+        self.assertEqual(paras, ["San Diego Restaurant", "Second paragraph &lt;b&gt;not bold&lt;/b&gt;"])
+        self.assertEqual(tour["places"][1]["contents"], [])
+
+    def test_track_web_map_and_placeholder(self):
+        tm = self.of_type(self.doc, "tour-map")[0]["data"]
+        wm_res = self.doc["resources"][tm["basemap"]["value"]]
+        self.assertEqual(wm_res["data"]["itemId"], WEBMAP_ITEM_PLACEHOLDER)
+        paths = self.build.webmap["data"]["operationalLayers"][0]["featureCollection"]["layers"][0][
+            "featureSet"]["features"][0]["geometry"]["paths"]
+        self.assertEqual([len(p) for p in paths], [3, 2])
+        # Web Mercator of lon -117.1690 (independent constant: 20037508.34 * lon / 180).
+        self.assertAlmostEqual(paths[0][0][0], 20037508.342789244 * -117.1690 / 180, delta=0.02)
+
+    def test_no_track_no_basemap(self):
+        trip = load_gpx(Path(self.tmp.name) / "t.gpx")
+        b = build_story(trip, include_track_webmap=False, seed=2)
+        self.assertIsNone(b.webmap)
+        self.assertNotIn("basemap", self.of_type(b.draft, "tour-map")[0]["data"])
+        self.assertTrue(any("track is not shown" in w for w in b.warnings))
+
+
+class Gpx(unittest.TestCase):
+    def test_geo_trail_maps_gpx(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.gpx"
+            p.write_text(GTM_GPX)
+            trip = load_gpx(p)
+        self.assertEqual(trip.title, "Seaport walk")
+        self.assertEqual([pl.title for pl in trip.places],
+                         ["The Headquarters & Seaport Village", "A location without an image"])
+        self.assertEqual(trip.places[0].time.isoformat(), "2026-12-03T18:00:00+00:00")
+        self.assertEqual(trip.places[1].description, "")
+        self.assertEqual(len(trip.lines), 1)
+        self.assertEqual(len(trip.lines[0].segments), 2)
+
+    def test_geojson_round_trip(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "t.gpx").write_text(GTM_GPX)
+            trip = load_gpx(d / "t.gpx")
+            trip.places[0].photos.append(make_jpeg(d / "a.jpg"))
+            write_trip_geojson(trip, d / "trip.geojson")
+            doc = json.loads((d / "trip.geojson").read_text())
+            self.assertEqual(doc["features"][0]["properties"]["photos"], ["a.jpg"])
+            back = load_trip_geojson(d / "trip.geojson")
+        self.assertEqual([p.title for p in back.places], [p.title for p in trip.places])
+        self.assertEqual(back.places[0].time, trip.places[0].time)
+        self.assertEqual(len(back.lines[0].segments), 2)
+
+
+class Exif(unittest.TestCase):
+    def test_time_offset_gps_size(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = make_jpeg(Path(d) / "a.jpg", width=640, height=480, taken="2026:12:03 10:01:30",
+                          offset="-08:00", gps=(32.7106406, -117.1699545))
+            info = read_photo_info(p)
+        self.assertEqual((info.width, info.height), (640, 480))
+        self.assertEqual(info.taken_utc(timezone.utc).isoformat(), "2026-12-03T18:01:30+00:00")
+        self.assertAlmostEqual(info.lat, 32.7106406, places=5)
+        self.assertAlmostEqual(info.lon, -117.1699545, places=5)
+
+    def test_rotated_photo_swaps_size(self):
+        with tempfile.TemporaryDirectory() as d:
+            info = read_photo_info(make_jpeg(Path(d) / "a.jpg", width=640, height=480, orientation=6))
+        self.assertEqual((info.width, info.height), (480, 640))
+
+    def test_garbage_is_not_an_error(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "x.jpg"
+            p.write_bytes(b"\xff\xd8\xff\xe1\x00\x10Exif\x00\x00MM\x00*garbage")
+            info = read_photo_info(p)
+        self.assertIsNone(info.taken_local)
+
+
+class PhotoMatching(unittest.TestCase):
+    def test_match_by_time_with_assumed_zone(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "t.gpx").write_text(GTM_GPX)
+            trip = load_gpx(d / "t.gpx")
+            near_first = make_jpeg(d / "1.jpg", taken="2026:12:03 10:03:00")     # 18:03Z with -08:00
+            near_second = make_jpeg(d / "2.jpg", taken="2026:12:03 18:28:00", offset="+00:00")
+            far = make_jpeg(d / "3.jpg", taken="2026:12:03 13:00:00")            # 21:00Z
+            no_time = make_jpeg(d / "4.jpg")
+            res = attach_photos_by_time(trip, [near_first, near_second, far, no_time], PACIFIC,
+                                        timedelta(minutes=15))
+        got = {m.photo.name: (m.place.title if m.place else None) for m in res}
+        self.assertEqual(got, {"1.jpg": "The Headquarters & Seaport Village",
+                               "2.jpg": "A location without an image", "3.jpg": None, "4.jpg": None})
+
+
+class FakeArcGIS(BaseHTTPRequestHandler):
+    calls: list = []
+
+    def log_message(self, *a):
+        pass
+
+    def _reply(self, obj):
+        body = json.dumps(obj).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        u = urllib.parse.urlparse(self.path)
+        q = urllib.parse.parse_qs(u.query)
+        self.calls.append(("GET", u.path, {k: v[0] for k, v in q.items()}))
+        if u.path.endswith("/community/self"):
+            self._reply({"username": "tester"} if q.get("token") == ["T"] else {"error": {"code": 498}})
+        else:
+            self._reply({"error": {"code": 400, "message": "unexpected"}})
+
+    def do_POST(self):
+        raw = self.rfile.read(int(self.headers["Content-Length"]))
+        ctype = self.headers["Content-Type"]
+        if ctype.startswith("multipart/"):
+            msg = email.parser.BytesParser(policy=email.policy.HTTP).parsebytes(
+                f"Content-Type: {ctype}\r\n\r\n".encode() + raw)
+            fields = {}
+            for part in msg.iter_parts():
+                name = part.get_param("name", header="content-disposition")
+                fields[name] = part.get_payload(decode=True)
+        else:
+            fields = {k: v[0] for k, v in urllib.parse.parse_qs(raw.decode()).items()}
+        self.calls.append(("POST", self.path, fields))
+        if self.path.endswith("/addItem"):
+            n = sum(1 for c in self.calls if c[1].endswith("/addItem"))
+            self._reply({"success": True, "id": f"{n:032x}"})
+        elif self.path.endswith("/addResources"):
+            self._reply({"success": True})
+        else:
+            self._reply({"error": {"code": 400, "message": "unexpected"}})
+
+
+class PublishAgainstFakeServer(unittest.TestCase):
+    def test_build_and_publish_sequence(self):
+        FakeArcGIS.calls = []
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), FakeArcGIS)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        portal = f"http://127.0.0.1:{srv.server_address[1]}"
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                d = Path(d)
+                (d / "t.gpx").write_text(GTM_GPX)
+                (d / "photos").mkdir()
+                photo = make_jpeg(d / "photos" / "p1.jpg", taken="2026:12:03 10:01:00")
+                with mock.patch.dict("os.environ", {"ARCGIS_TOKEN": "T"}):
+                    rc = cli.main(["maptour", str(d / "t.gpx"), "--photos", str(d / "photos"),
+                                   "--out", str(d / "build"), "--publish", "--portal", portal])
+                self.assertEqual(rc, 0)
+                published = json.loads((d / "build" / "published.json").read_text())
+                photo_bytes = photo.read_bytes()
+        finally:
+            srv.shutdown()
+            srv.server_close()
+        self.assertTrue(published["complete"])
+        self.assertEqual([i["type"] for i in published["items"]], ["Web Map", "StoryMap"])
+        posts = [c for c in FakeArcGIS.calls if c[0] == "POST"]
+        self.assertEqual([p[1].rsplit("/", 1)[1] for p in posts],
+                         ["addItem", "addItem", "addResources", "addResources"])
+        wm_add, story_add, photo_up, draft_up = posts
+        self.assertEqual(wm_add[2]["type"], "Web Map")
+        self.assertEqual(story_add[2]["type"], "StoryMap")
+        self.assertIn("smdraftresourceid:draft.json", story_add[2]["typeKeywords"].split(","))
+        self.assertIn("/content/users/tester/items/" + "2".zfill(32) + "/addResources", photo_up[1])
+        self.assertEqual(photo_up[2]["file"], photo_bytes)
+        self.assertEqual(draft_up[2]["fileName"], b"draft.json")
+        draft = json.loads(draft_up[2]["file"])
+        self.assertNotIn(WEBMAP_ITEM_PLACEHOLDER, json.dumps(draft))
+        wm_ref = [r for r in draft["resources"].values() if r["type"] == "webmap"][0]
+        self.assertEqual(wm_ref["data"]["itemId"], "1".zfill(32))
+        img = [r for r in draft["resources"].values() if r["type"] == "image"][0]
+        self.assertEqual(img["data"]["resourceId"].encode(), photo_up[2]["fileName"])
+
+
+if __name__ == "__main__":
+    unittest.main()

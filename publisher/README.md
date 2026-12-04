@@ -1,0 +1,79 @@
+# maptour-publisher
+
+Turns a field trip into an ArcGIS StoryMaps **guided Map Tour**. A trip is a
+GPX file (for example a Geo Trail Maps export) plus, optionally, a folder of
+photos. Design: `docs/decisions/ADR-002-architecture.md`.
+
+Needs Python 3.10 or newer and nothing else: no `arcgis` package, no pip
+installs. On Windows, IANA time-zone names need `pip install tzdata`;
+alternatively pass an offset such as `--photo-tz -08:00`.
+
+## Field-to-story workflow
+
+1. **In the field:** record a track and drop a point at each stop in Geo Trail
+   Maps (or this fork), and take photos with the phone camera.
+2. **Export:** in Geo Trail Maps, export the trip as **GPX**. Copy it, plus the
+   trip's photos, to a computer.
+3. **Build** (offline, nothing uploaded):
+
+   ```sh
+   cd publisher
+   python -m maptour_publisher maptour walk.gpx --photos photos/ --out build-walk/ --title "Seaport walk"
+   ```
+
+   - Every GPX waypoint becomes a place. Its name is the title, and its notes
+     become paragraphs.
+   - Every track and line becomes a red line in a generated web map, which the
+     tour uses as its basemap.
+   - Photos are matched to the place whose time is closest to when the photo
+     was taken, within 15 minutes (`--window`).
+   - A photo's clock is read as Pacific time unless the photo records its own
+     offset (`--photo-tz`).
+   - Unmatched photos are listed and left out.
+4. **Check or fix photo assignments (optional):**
+   - Run `python -m maptour_publisher trip walk.gpx --photos photos/ --out trip.geojson`.
+   - Edit `photos`, `title` and `description` in `trip.geojson`.
+   - Then build from `trip.geojson` instead of the GPX.
+5. **Publish:** run the same `maptour` command with `--publish`. It:
+   - signs in (asking for a username and password, or using `ARCGIS_TOKEN`);
+   - creates the web map and a **draft** story, both private;
+   - uploads the photos and the story;
+   - prints the item IDs (list them in the session log) and the builder URL.
+6. **In the builder:**
+   - open the printed `…/edit` URL;
+   - check the tour;
+   - click **Publish**, and share the web map along with the story.
+
+## Signing in
+
+- **Username and password:** these work for built-in ArcGIS Online accounts
+  only, not for enterprise or social logins.
+- **Token:** otherwise, put a token in the `ARCGIS_TOKEN` environment variable.
+  With ArcGIS Pro signed in, this should print one:
+  `python -c "from arcgis.gis import GIS; print(GIS('pro')._con.token)"`
+  (UNVERIFIED).
+- **Privileges:** only the **create content** privilege is needed; nothing is
+  published as a hosted layer.
+
+## What is and isn't verified
+
+- **The story's structure** is checked by the tests against the S1 fixture.
+  That is a tour the owner built in the builder:
+  `tests/fixtures/s1-guided-tour-2026-12-03/`.
+- **The publish sequence** (draft StoryMap item with
+  `smdraftresourceid:draft.json`, then resources) is the one the Classic
+  Converter app uses in production. The tests run it against a fake server,
+  not ArcGIS Online.
+- **UNVERIFIED:** the web map basemap reference in the tour (copied from the
+  Converter, not captured from the builder), and the track web map JSON
+  (written from the web map specification).
+- **The real check** is opening the first generated story in the builder.
+- **Limits:** at most 100 places, and 5 photos per place; extra photos are
+  dropped with a warning. JPEG and PNG only.
+
+## Tests
+
+```sh
+cd publisher
+python -m unittest discover -s tests
+```

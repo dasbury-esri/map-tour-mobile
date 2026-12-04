@@ -7,11 +7,11 @@ confidential: false
 state: active
 health: green
 priority: 0
-next_action: "S3 first, for the Monday 2026-12-07 prototype: publisher `maptour` turns a trip (GPX + photos + notes) into a guided Map Tour, tested against the S1 fixtures."
+next_action: "Owner test of the publisher: export a real trip as GPX from Geo Trail Maps, run `maptour --publish` with its photos, and check the draft in the StoryMaps builder (track web map, basemap, photos) before Monday 2026-12-07."
 updated: 2026-12-03
 extra:
   agents: [copilot-enterprise, claude]
-  phase: S3 publisher maptour
+  phase: S3 publisher maptour — first real run
 ---
 
 # Map Tour Mobile
@@ -33,7 +33,11 @@ two-place guided tour (`e47625fe3aa44c9dbcd587c2020f52f9`, public) is captured
 as S1 fixtures in `publisher/tests/fixtures/s1-guided-tour-2026-12-03/`, with
 notes on how the story stores places, photos and points. That tour uses the
 default basemap, so how a tour refers to a web map basemap is still unknown.
-No app or publisher implementation code has been written.
+The publisher's `maptour` command (`publisher/`, standard-library Python) is
+built. It turns a GPX file plus photos into a private draft StoryMap with a
+guided tour, and a web map that shows the track. Its tests compare the
+generated story with the S1 fixture and run the upload against a fake server;
+it has not yet been run against ArcGIS Online. No app code has been written.
 
 The workspace prompt files `session-log.prompt.md` and `update-status.prompt.md`
 were migrated to two skills under `.agents/skills/` for Copilot Agent Host.
@@ -63,6 +67,7 @@ Monday 2026-12-07.
 - [x] Tracking scaffold, hook wrappers, ADR-001 (fork branching), ADR-002 (architecture)
 - [x] Public 2-place Map Tour test (StoryMaps) shared for validation
 - [x] S1: test tour captured as fixtures (2026-12-03)
+- [x] S3 (part): publisher `maptour` — GPX + photos → draft guided Map Tour + track web map (2026-12-03)
 
 ## Next
 
@@ -70,7 +75,7 @@ Monday 2026-12-07.
 - [ ] S0: owner adds the work-registry row and the hybrid-row note from an approved surface
 - [ ] S1 follow-ups (optional): a tour with a web map basemap; a data-driven tour; the owner-only draft resource
 - [ ] S2: trip bundle schema; photo points and bundle export in the app; own applicationId, signing key and release workflow; owner picks the display name
-- [ ] S3: publisher `maptour` against the S1 fixtures, then `pretrip` (media layer), then `--data-driven`
+- [ ] S3: first real `maptour --publish` run checked in the builder; then `pretrip` (media layer), then `--data-driven`
 - [ ] S4: open exporters — StoryMapJS, MapLibre storymap, Terria; GeoStory/Odyssey assessment note
 - [ ] S5 (later): in-app upload with OAuth PKCE; GeoTIFF in the app; iOS assessment
 
