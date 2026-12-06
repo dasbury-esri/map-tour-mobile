@@ -16,3 +16,16 @@ dependency.
 | `test_iso32000.pdf` | `c57b35f6820dcb7d08ae273ed39e935f91af1c9594f99bfb3b3da05ed0197da1` |
 | `test_ogc_bp.pdf` | `ec2a34f853a4d5bf86ccf6a7170439b5c89e9a6a674db965ba7d762cbea3a93b` |
 | `test_pdf_composition_raster_georeferenced.pdf` | `7c6c4f0fe4d529165128f27483634ec73ceea06a4fe8f95f8c6e1e960e911db7` |
+
+## Fixtures written for PathCast (not from GDAL)
+
+Tiny PDFs with a georeferencing dictionary and no page content, written for `OldMapsTest` and
+`OldDatumTest`. Expected positions in those tests come from PROJ (`cs2cs`), not from the app's code.
+
+| File | What it is |
+| --- | --- |
+| `usgs_topoview_polyconic.pdf` | The georeferencing of the USGS TopoView 1947 Oakland East quad: OGC LGIDict, American polyconic, NAD27 |
+| `lgi_geographic_nad27.pdf` | OGC LGIDict, geographic degrees on NAD27 |
+| `lgi_utm_nad27.pdf` | OGC LGIDict, UTM zone 10N on NAD27 |
+| `iso_nad27.pdf` | ISO 32000 viewport with a NAD27 GCS (EPSG 4267), in California |
+| `iso_nad27_alaska.pdf` | The same near Fairbanks, where the shift isn't applied |

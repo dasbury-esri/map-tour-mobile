@@ -28,6 +28,13 @@ object Nad27 {
     private const val DY = 160.0
     private const val DZ = 176.0
 
+    /**
+     * Where the shift above is known to be good: the continental United States. NAD27's offset differs in
+     * Alaska, Hawaii and Canada (by tens of metres with other parameters), so there a map keeps its older-datum
+     * warning rather than being moved by the wrong amount.
+     */
+    fun inConus(p: LatLon): Boolean = p.lat in 24.0..50.0 && p.lon in -125.0..-66.0
+
     /** A NAD27 position as WGS84: a 3-parameter shift through earth-centred coordinates. */
     fun toWgs84(p: LatLon): LatLon {
         val from = Ellipsoid.CLARKE_1866
@@ -46,6 +53,36 @@ object Nad27 {
             lat = atan2(z, r * (1 - to.e2 * nn / (nn + h)))
         }
         return LatLon(Math.toDegrees(lat), Math.toDegrees(atan2(y, x)))
+    }
+}
+
+/** Transverse Mercator, inverse only (Snyder, Map Projections: A Working Manual, equations 8-17 to 8-18): UTM on any ellipsoid. */
+object TransverseMercator {
+    fun utmToLatLon(zone: Int, north: Boolean, easting: Double, northing: Double, ellipsoid: Ellipsoid): LatLon =
+        toLatLon(easting - 500000.0, northing - (if (north) 0.0 else 10_000_000.0), (zone - 1) * 6 - 180 + 3.0, 0.9996, ellipsoid)
+
+    /** [x], [y] in metres from the central meridian and the equator (false easting and northing removed). */
+    fun toLatLon(x: Double, y: Double, centralMeridian: Double, k0: Double, e: Ellipsoid): LatLon {
+        val e2 = e.e2
+        val ep2 = e2 / (1 - e2)
+        val e1 = (1 - sqrt(1 - e2)) / (1 + sqrt(1 - e2))
+        val mu = (y / k0) / (e.a * (1 - e2 / 4 - 3 * e2 * e2 / 64 - 5 * e2 * e2 * e2 / 256))
+        val phi1 = mu + (3 * e1 / 2 - 27 * e1 * e1 * e1 / 32) * sin(2 * mu) +
+            (21 * e1 * e1 / 16 - 55 * e1 * e1 * e1 * e1 / 32) * sin(4 * mu) +
+            (151 * e1 * e1 * e1 / 96) * sin(6 * mu) + (1097 * e1 * e1 * e1 * e1 / 512) * sin(8 * mu)
+        val s = sin(phi1)
+        val c = cos(phi1)
+        val n1 = e.a / sqrt(1 - e2 * s * s)
+        val t1 = (s / c) * (s / c)
+        val c1 = ep2 * c * c
+        val r1 = e.a * (1 - e2) / Math.pow(1 - e2 * s * s, 1.5)
+        val d = x / (n1 * k0)
+        val d2 = d * d
+        val lat = phi1 - (n1 * (s / c) / r1) * (d2 / 2 - (5 + 3 * t1 + 10 * c1 - 4 * c1 * c1 - 9 * ep2) * d2 * d2 / 24 +
+            (61 + 90 * t1 + 298 * c1 + 45 * t1 * t1 - 252 * ep2 - 3 * c1 * c1) * d2 * d2 * d2 / 720)
+        val lon = (d - (1 + 2 * t1 + c1) * d * d2 / 6 +
+            (5 - 2 * c1 + 28 * t1 - 3 * c1 * c1 + 8 * ep2 + 24 * t1 * t1) * d * d2 * d2 / 120) / c
+        return LatLon(Math.toDegrees(lat), centralMeridian + Math.toDegrees(lon))
     }
 }
 

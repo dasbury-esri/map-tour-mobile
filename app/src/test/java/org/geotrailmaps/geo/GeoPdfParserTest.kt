@@ -57,7 +57,11 @@ class GeoPdfParserTest {
     fun lptsOutsideUnitSquare() {
         val geo = assertNotNullGeo(GeoPdfParser.parse(sample("test_pdf_composition_raster_georeferenced.pdf")))
         // Fourth control point: LPTS (1, 1.0526316) of BBox [10 5 105 100] -> user (105, 105) -> page (105, 5)
-        assertLatLon(LatLon(33.90242, -117.62819), geo.toLatLon(PagePoint(105.0, 5.0)), 1e-5)
+        // The file is on NAD27 (EPSG 26711), so since the older-datum shift (PathCast) this is that point,
+        // 33.90242, -117.62819 as GDAL reads it, moved to WGS84: PROJ with +towgs84=-8,160,176 gives
+        // 33.90244771, -117.62906885 (NOAA's NADCON grid: 33.90243504, -117.62907504).
+        assertLatLon(LatLon(33.90244771, -117.62906885), geo.toLatLon(PagePoint(105.0, 5.0)), 1e-5)
+        assertFalse(geo.oldDatum)
     }
 
     @Test

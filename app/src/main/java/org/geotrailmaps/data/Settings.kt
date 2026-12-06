@@ -101,6 +101,11 @@ class Settings(context: Context) {
         _nameCounts.value = counts
     }
 
+    /** PathCast: the name given to the trip on map [mapId]: the default title of its trip bundle and story. Null if none. */
+    fun tripTitle(mapId: String): String? = prefs.getString("tripTitle:$mapId", null)?.takeIf { it.isNotBlank() }
+
+    fun setTripTitle(mapId: String, title: String) = prefs.edit { putString("tripTitle:$mapId", title.trim()) }
+
     /** Whether the "tap to show controls" hint has been shown once. */
     var fullscreenHintShown: Boolean
         get() = prefs.getBoolean("fullscreenHintShown", false)

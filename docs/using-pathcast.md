@@ -6,9 +6,12 @@ Written from the owner's field tests; if a screen has moved, fix it here.
 ## Before the walk
 
 - Import the map PDF. A GeoPDF with location information shows your position.
-  USGS TopoView historical maps (American polyconic, NAD27) are read and shifted to
-  GPS coordinates. A map on another older datum shows a warning and its position is off.
+  Maps on NAD27 (USGS TopoView historical maps, and NAD27 geographic, UTM or ISO GeoPDFs) are
+  shifted to GPS coordinates when they are in the continental United States. Elsewhere, and for other
+  older datums, the app shows an older-datum warning and your position is off by tens of metres.
 - Start recording a track (the record button on the map).
+- **Name the trip:** tap the map's name at the top, or ⋮ → **Name this trip…**. The name shows under the
+  map's name and is the default title for Download trip… and the story.
 
 ## On the walk
 

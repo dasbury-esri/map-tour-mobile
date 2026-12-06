@@ -128,7 +128,18 @@ object GeoPdfParser {
             LatLon(lat = gpts[2 * i], lon = gpts[2 * i + 1]) to toPage(lpts[2 * i], lpts[2 * i + 1])
         }
         val neatline = (0 until bounds.size / 2).map { i -> toPage(bounds[2 * i], bounds[2 * i + 1]) }
-        return GeoReference(controlPoints, neatline, crsName(pdf, pdf.dict(measure["GCS"])))
+        val gcs = pdf.dict(measure["GCS"])
+        var points = controlPoints
+        var name = crsName(pdf, gcs)
+        // PathCast: a map on NAD27 is shifted to WGS84 where that is good (its own name says NAD27, so it is replaced).
+        if (gcsIsNad27(pdf, gcs)) {
+            val moved = shiftNad27(controlPoints)
+            if (moved != null) {
+                points = moved
+                name = listOfNotNull(pdf.number(gcs?.get("EPSG"))?.toInt()?.let { "EPSG:$it" }, "older datum, shifted to WGS84").joinToString(" ")
+            } else name = namedForNad27(name)
+        }
+        return GeoReference(points, neatline, name)
     }
 
     private fun crsName(pdf: PdfFile, gcs: Map<String, Any?>?): String? {
@@ -158,12 +169,19 @@ object GeoPdfParser {
     private fun geoFromLgi(pdf: PdfFile, lgi: Map<String, Any?>, space: PageSpace): GeoReference {
         val projection = pdf.dict(lgi["Projection"]) ?: error("No projection")
         val type = text(pdf, projection["ProjectionType"])?.uppercase()
+        // PathCast: positions come out in the file's own datum; NAD27 ones are shifted to WGS84 below.
+        val nad27 = isNad27(pdf, projection)
         val toLatLon: (Double, Double) -> LatLon = when (type) {
             "GEOGRAPHIC", "GEO" -> { x, y -> LatLon(y, x) }
             "UT" -> {
                 val zone = pdf.number(projection["Zone"])?.toInt() ?: error("No UTM zone")
                 val north = text(pdf, projection["Hemisphere"])?.uppercase() != "S"
-                val utm: (Double, Double) -> LatLon = { x, y -> Utm.toLatLon(Utm.Coord(zone, north, x, y)) }
+                // NAD27 UTM is on Clarke 1866; the shift to WGS84 comes after, with the other NAD27 maps.
+                val utm: (Double, Double) -> LatLon = if (nad27) {
+                    ({ x, y -> TransverseMercator.utmToLatLon(zone, north, x, y, Ellipsoid.CLARKE_1866) })
+                } else {
+                    ({ x, y -> Utm.toLatLon(Utm.Coord(zone, north, x, y)) })
+                }
                 utm
             }
             // PathCast: USGS historical topographic maps (TopoView), American polyconic on NAD27.
@@ -186,14 +204,40 @@ object GeoPdfParser {
             registration.mapNotNull { pdf.numbers(it)?.takeIf { r -> r.size >= 4 } }
                 .map { r -> toLatLon(r[2], r[3]) to space.toPage(r[0], r[1]) }
         }
-        val name = text(pdf, lgi["Description"])?.let {
-            // Not named for the datum: the shift is applied (see Nad27), so no older-datum warning.
-            if (type == "PH" && isNad27(pdf, projection)) "$it (older datum, shifted to WGS84)" else it
+        val description = text(pdf, lgi["Description"])
+        var points = controlPoints
+        var name = description
+        if (nad27) {
+            val moved = shiftNad27(controlPoints)
+            if (moved != null) {
+                points = moved
+                name = listOfNotNull(description, "(older datum, shifted to WGS84)").joinToString(" ")
+            } else name = namedForNad27(description)
         }
-        return GeoReference(controlPoints, neatUser.map { (x, y) -> space.toPage(x, y) }, name)
+        return GeoReference(points, neatUser.map { (x, y) -> space.toPage(x, y) }, name)
     }
 
     private fun isNad27(pdf: PdfFile, projection: Map<String, Any?>) = text(pdf, projection["Datum"])?.uppercase()?.startsWith("NAS") == true
+
+    /**
+     * PathCast: [points] read on NAD27 as WGS84 positions (see [Nad27]), or null when they aren't all in the
+     * continental United States, where the shift is good. A shifted map is named without the datum so
+     * [GeoReference.oldDatum] is false; one left alone is named for it so the older-datum warning shows.
+     */
+    private fun shiftNad27(points: List<Pair<LatLon, PagePoint>>): List<Pair<LatLon, PagePoint>>? =
+        if (points.all { Nad27.inConus(it.first) }) points.map { (p, page) -> Nad27.toWgs84(p) to page } else null
+
+    private fun namedForNad27(name: String?) =
+        if (name?.contains("NAD", ignoreCase = true) == true) name else listOfNotNull(name, "NAD27").joinToString(" ")
+
+    /** Whether an ISO 32000 GCS is on NAD27: its WKT names the datum, or it is EPSG 4267 or UTM zones 1N-22N on NAD27 (26701-26722). */
+    private fun gcsIsNad27(pdf: PdfFile, gcs: Map<String, Any?>?): Boolean {
+        if (gcs == null) return false
+        val epsg = pdf.number(gcs["EPSG"])?.toInt()
+        if (epsg == 4267 || epsg in 26701..26722) return true
+        val wkt = ((pdf.resolve(gcs["WKT"]) as? PdfString)?.text ?: return false).uppercase().replace('_', ' ')
+        return "NAD27" in wkt || "NAD 27" in wkt || "NORTH AMERICAN DATUM 1927" in wkt
+    }
 
     /** American polyconic ("PH"), in metres, on NAD27 (shifted to WGS84) or on a modern datum. */
     private fun polyconic(pdf: PdfFile, projection: Map<String, Any?>): (Double, Double) -> LatLon {
@@ -204,16 +248,12 @@ object GeoPdfParser {
         val falseNorthing = number("FalseNorthing") ?: 0.0
         if (text(pdf, projection["Units"])?.uppercase() != "M") error("Unsupported units")
         val datum = text(pdf, projection["Datum"])?.uppercase().orEmpty()
-        val nad27 = datum.startsWith("NAS")
         val ellipsoid = when {
-            nad27 -> Ellipsoid.CLARKE_1866
+            datum.startsWith("NAS") -> Ellipsoid.CLARKE_1866 // NAD27; shifted by the caller
             datum.startsWith("WGE") || datum.startsWith("NAR") -> Ellipsoid.WGS84 // WGS84, NAD83
             else -> error("Unsupported datum $datum")
         }
-        return { x, y ->
-            val p = AmericanPolyconic.toLatLon(x - falseEasting, y - falseNorthing, lat0, lon0, ellipsoid)
-            if (nad27) Nad27.toWgs84(p) else p
-        }
+        return { x, y -> AmericanPolyconic.toLatLon(x - falseEasting, y - falseNorthing, lat0, lon0, ellipsoid) }
     }
 
     private fun text(pdf: PdfFile, obj: Any?): String? = when (val o = pdf.resolve(obj)) {

@@ -175,6 +175,7 @@ import org.geotrailmaps.data.Units
 import org.geotrailmaps.ui.RouteNoticeDialog
 import org.geotrailmaps.ui.ExportDialog
 import org.geotrailmaps.ui.NoMapPicture
+import org.geotrailmaps.ui.RenameDialog
 import org.geotrailmaps.ui.renderMapPicture
 import org.geotrailmaps.ui.exportAndShare
 import org.geotrailmaps.ui.exportRawPositionsAndShare
@@ -289,6 +290,9 @@ private fun MapContent(
     /** The library's copy: renamed, or an off-map area saved or grown since it opened. */
     val current = allMaps.find { it.id == entry.id } ?: entry
     val title = current.name
+    // PathCast: the trip's own name, set from the header or the menu; the default title of Download trip.
+    var tripTitle by remember(entry.id) { mutableStateOf(settings.tripTitle(entry.id)) }
+    var namingTrip by remember { mutableStateOf(false) }
     val onMap = myLatLon != null && current.geo?.contains(myLatLon) == true
     val fixAgeSeconds = rememberFixAge(location)
     val stale = fixAgeSeconds != null && fixAgeSeconds > STALE_FIX_SECONDS
@@ -1009,6 +1013,8 @@ private fun MapContent(
             ) {
             MapTopBar(
                 title = title,
+                subtitle = tripTitle,
+                onTitleClick = { namingTrip = true },
                 // Trails drawn or picked but not added yet: ask first, as when closing them.
                 onBack = { if (addingTrails && pendingCount > 0) confirmingClose = true else onBack() },
                 // Hidden while adding or navigating, so opening search can't discard that work.
@@ -1030,6 +1036,7 @@ private fun MapContent(
                         onZoomToMap = { following = false; viewport.fit() },
                         onExport = { exporting = true },
                         onExportTrip = { exportingTrip = true },
+                        onNameTrip = { namingTrip = true },
                     )
                 },
                 modifier = Modifier.onSizeChanged {
@@ -1488,11 +1495,20 @@ private fun MapContent(
         },
         onDismiss = { exporting = false },
     )
+    if (namingTrip) {
+        val zone = remember { java.time.ZoneId.systemDefault() }
+        RenameDialog(
+            title = "Name this trip",
+            initial = tripTitle ?: TripSelection.defaultName(session.features, zone, java.util.Locale.getDefault()),
+            onRename = { settings.setTripTitle(entry.id, it); tripTitle = it; namingTrip = false },
+            onDismiss = { namingTrip = false },
+        )
+    }
     // PathCast: the latest day's points and tracks, titled with its date; earlier days start unticked.
     if (exportingTrip) {
         val zone = remember { java.time.ZoneId.systemDefault() }
         ExportDialog(
-            defaultName = remember { TripSelection.defaultName(session.features, zone, java.util.Locale.getDefault()) },
+            defaultName = remember { tripTitle ?: TripSelection.defaultName(session.features, zone, java.util.Locale.getDefault()) },
             features = session.features,
             layers = session.layers,
             title = "Download trip",
@@ -1523,6 +1539,8 @@ private fun MapMenu(
     onExport: () -> Unit,
     /** PathCast: "Download trip…", a trip bundle for the publisher. */
     onExportTrip: (() -> Unit)? = null,
+    /** PathCast: "Name this trip…", its title for Download trip and the story. */
+    onNameTrip: (() -> Unit)? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
@@ -1531,6 +1549,7 @@ private fun MapMenu(
             if (hasPdf) DropdownMenuItem(text = { Text("Zoom to whole map") }, onClick = { open = false; onZoomToMap() })
             else DropdownMenuItem(text = { Text("Zoom to features") }, enabled = canZoomToFeatures, onClick = { open = false; onZoomToFeatures() })
             DropdownMenuItem(text = { Text("Import GPX / KML…") }, enabled = canImport, onClick = { open = false; onImport() })
+            if (onNameTrip != null) DropdownMenuItem(text = { Text("Name this trip…") }, onClick = { open = false; onNameTrip() })
             if (onExportTrip != null) DropdownMenuItem(text = { Text("Download trip…") }, enabled = canExport, onClick = { open = false; onExportTrip() })
             DropdownMenuItem(text = { Text("Download features…") }, enabled = canExport, onClick = { open = false; onExport() })
             if (hasPdf) DropdownMenuItem(text = { Text("Export PDF…") }, onClick = { open = false; onSavePdf() })
@@ -1700,9 +1719,18 @@ private fun MapTopOverlay(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MapTopBar(title: String, onBack: () -> Unit, onSearch: (() -> Unit)?, onInfo: () -> Unit, menu: @Composable () -> Unit, modifier: Modifier) {
+private fun MapTopBar(
+    title: String, subtitle: String?, onTitleClick: () -> Unit,
+    onBack: () -> Unit, onSearch: (() -> Unit)?, onInfo: () -> Unit, menu: @Composable () -> Unit, modifier: Modifier,
+) {
     TopAppBar(
-        title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        // PathCast: tapping the title names the trip, shown under the map's name.
+        title = {
+            Column(Modifier.clickable(onClick = onTitleClick)) {
+                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (subtitle != null) Text("Trip: $subtitle", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        },
         navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
         actions = {
             if (onSearch != null) IconButton(onClick = onSearch) { Icon(Icons.Filled.Search, "Search or go to coordinates") }
