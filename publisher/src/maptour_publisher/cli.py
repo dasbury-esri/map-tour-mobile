@@ -125,7 +125,7 @@ def cmd_maptour(args) -> int:
     if webmap and not args.webmap:
         print(f"Using the trip bundle's pre-trip web map {webmap} as the basemap")
         args.webmap = webmap
-    if not trip.places:
+    if not trip.places and not args.empty_tour:
         if not trip.lines or webmap:
             print("error: the trip has no places (no GPX waypoints / GeoJSON points), so there is no tour to make. "
                   "Add a point in the app, or give a GPX with waypoints.", file=sys.stderr)
@@ -134,7 +134,8 @@ def cmd_maptour(args) -> int:
     build = build_story(trip, title=args.title, byline=args.byline, webmap_item_id=webmap,
                         include_track_webmap=not args.no_track, smooth_m=args.smooth_track,
                         place_scale=args.place_scale, photo_credit=args.photo_credit,
-                        map_image=None if args.no_map_image else args.map_image)
+                        map_image=None if args.no_map_image else args.map_image,
+                        allow_empty_tour=args.empty_tour)
     out: Path = args.out
     if out.exists() and any(out.iterdir()):
         print(f"error: {out} exists and is not empty. Each run needs a new, empty --out folder "
@@ -198,6 +199,7 @@ def _cmd_webmap_only(args, trip) -> int:
         "publisher_version": __version__, "source": str(Path(args.trip).name), "places": 0,
         "lines": len(trip.lines), "web_map_only": True}, indent=1), encoding="utf-8")
     print(f"Built {out}: no places, so only the web map (track{' and field map picture' if image else ''}); no story.")
+    print("To try a story with an empty Map Tour over the track instead, add --empty-tour.")
     if not args.publish:
         print("Nothing was uploaded. Add --publish to create the web map in ArcGIS Online.")
         return 0
@@ -394,6 +396,9 @@ def main(argv: list[str] | None = None) -> int:
         sp.add_argument("--map-image", dest="map_image_file", type=Path, metavar="FILE",
                         help="a JPEG or PNG of the field map with a world file beside it (.wld/.jgw/.pgw, in "
                              "degrees of longitude and latitude), shown under the track in the web map")
+        sp.add_argument("--empty-tour", action="store_true",
+                        help="with no places, still make the story: a Map Tour with none, over the track, "
+                             "to add photos to in the builder. Not yet known to open in the builder.")
         sp.add_argument("--no-photo-places", action="store_true",
                         help="leave out photos that match no waypoint, instead of making each its own place")
 

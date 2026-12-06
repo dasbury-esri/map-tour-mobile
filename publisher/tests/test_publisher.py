@@ -656,6 +656,24 @@ class MapImageLayer(unittest.TestCase):
             srv.shutdown()
             srv.server_close()
 
+    def test_empty_tour_makes_a_story_with_no_places_over_the_track(self):
+        import re as _re
+        no_places = _re.sub(r"<wpt .*?</wpt>\n", "", GTM_GPX, flags=_re.S)
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "t.gpx").write_text(no_places)
+            self.assertEqual(cli.main(["maptour", str(d / "t.gpx"), "--out", str(d / "b"), "--empty-tour"]), 0)
+            draft = json.loads((d / "b" / "draft.json").read_text())
+            tour = next(n for n in draft["nodes"].values() if n["type"] == "tour")
+            self.assertEqual(tour["data"]["places"], [])
+            tour_map = draft["nodes"][tour["data"]["map"]]
+            self.assertEqual(tour_map["data"]["geometries"], {})
+            self.assertEqual(tour_map["data"]["basemap"]["type"], "resource")  # the track's web map is the basemap
+            self.assertTrue((d / "b" / "webmap.json").exists())
+            # Without the flag it is still the web map alone.
+            self.assertEqual(cli.main(["maptour", str(d / "t.gpx"), "--out", str(d / "b2")]), 0)
+            self.assertFalse((d / "b2" / "draft.json").exists())
+
     def test_upload_goes_to_the_web_maps_media_folder(self):
         FakeArcGIS.calls = []
         srv = ThreadingHTTPServer(("127.0.0.1", 0), FakeArcGIS)

@@ -97,20 +97,24 @@ def _paragraphs(description: str) -> list[str]:
 def build_story(trip: Trip, *, title: str | None = None, byline: str = "",
                 webmap_item_id: str | None = None, include_track_webmap: bool = True,
                 smooth_m: float = 0, place_scale: int = 10000, photo_credit: str = "",
-                seed: int | None = None, map_image: MapImage | None = None) -> StoryBuild:
+                seed: int | None = None, map_image: MapImage | None = None,
+                allow_empty_tour: bool = False) -> StoryBuild:
     """Return the draft story, the optional track web map and the photo uploads.
 
     `webmap_item_id` uses an existing web map as the tour basemap. Otherwise, if
     the trip has track lines and `include_track_webmap` is true, a web map is
     generated and the draft refers to it through WEBMAP_ITEM_PLACEHOLDER, which
     `publish` replaces with the real item id.
+
+    `allow_empty_tour` builds a tour with no places (a track to add photos to later in the builder).
+    UNVERIFIED: whether the builder opens such a tour; every captured fixture has places.
     """
     ids = IdFactory(seed)
     warnings: list[str] = []
     title = title or trip.title or "Trip"
 
     places = trip.places
-    if not places:
+    if not places and not allow_empty_tour:
         raise ValueError("the trip has no places (no GPX waypoints / GeoJSON points)")
     if len(places) > MAX_PLACES:
         raise ValueError(f"the trip has {len(places)} places; a Map Tour allows at most {MAX_PLACES}")
