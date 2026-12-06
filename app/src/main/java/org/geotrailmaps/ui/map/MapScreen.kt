@@ -686,6 +686,7 @@ private fun MapContent(
                 val drawn = withContext(Dispatchers.IO) {
                     runCatching { session.library.pdfRenderer(entry.id).use { renderMapPicture(it, geo, pictureFile) } }.getOrNull()
                 }
+                snackbar.currentSnackbarData?.dismiss()
                 picture = drawn?.first
                 note = if (drawn == null) NoMapPicture.RENDER_FAILED else drawn.second
             }
