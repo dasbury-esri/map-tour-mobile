@@ -109,7 +109,19 @@ class TripBundleTest {
             assertTrue(mapZip.getValue("map.pdf").contentEquals(pdf.readBytes()))
             val mapManifest = String(mapZip.getValue("manifest.json"))
             assertTrue(mapManifest, mapManifest.contains(""""map":{"name":"Jackson Forest.pdf","pdf":"map.pdf"}"""))
-            File("build/test-output").apply { mkdirs() }.resolve("trip-bundle-sample.trip.zip").writeBytes(withMap.toByteArray())
+            // A small real JPEG standing in for the picture of the map, with corners as the app writes them.
+            val jpg = File(dir, "map.jpg").also { ImageIO.write(BufferedImage(40, 30, BufferedImage.TYPE_INT_RGB), "jpg", it) }
+            val image = TripBundle.MapImage(jpg, 40, 30, LatLon(39.41, -123.58), LatLon(39.41, -123.55), LatLon(39.38, -123.55), LatLon(39.38, -123.58))
+            val withImage = ByteArrayOutputStream()
+            val imageResult = TripBundle.write(withImage, "Chamberlain Creek", features, "PathCast", "0.9.17-test", "Jackson Forest.pdf", t0, pdf, image) { files[it] }
+            assertEquals(TripBundle.Result(places = 2, lines = 2, photos = 1, missingPhotos = 1, mapPdf = true, mapImage = true), imageResult)
+            val imageZip = entries(withImage.toByteArray())
+            assertTrue(imageZip.getValue("map.jpg").contentEquals(jpg.readBytes()))
+            val imageManifest = String(imageZip.getValue("manifest.json"))
+            assertTrue(imageManifest, imageManifest.contains(
+                """"map":{"name":"Jackson Forest.pdf","pdf":"map.pdf","image":{"path":"map.jpg","width":40,"height":30,"corners":{"nw":[-123.58,39.41],"ne":[-123.55,39.41],"se":[-123.55,39.38],"sw":[-123.58,39.38]}}}""",
+            ))
+            File("build/test-output").apply { mkdirs() }.resolve("trip-bundle-sample.trip.zip").writeBytes(withImage.toByteArray())
         } finally {
             dir.deleteRecursively()
         }

@@ -136,7 +136,7 @@ fun ExportDialog(
                             style = MaterialTheme.typography.bodySmall,
                         )
                         if (trip && mapPdfBytes != null) CheckRow(if (includeMap) ToggleableState.On else ToggleableState.Off, onClick = { includeMap = !includeMap }) {
-                            Text("Include the map (PDF, ${"%.1f".format(Locale.US, mapPdfBytes / 1_048_576.0)} MB)", style = MaterialTheme.typography.bodyMedium)
+                            Text("Include the map (PDF ${"%.1f".format(Locale.US, mapPdfBytes / 1_048_576.0)} MB, and a picture of it)", style = MaterialTheme.typography.bodyMedium)
                         }
                         if (features.size > 1 && !raw) {
                             HorizontalDivider()

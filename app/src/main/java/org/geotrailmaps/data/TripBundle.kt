@@ -1,5 +1,6 @@
 package org.geotrailmaps.data
 
+import org.geotrailmaps.geo.LatLon
 import java.io.File
 import java.io.OutputStream
 import java.time.Instant
@@ -11,7 +12,8 @@ import java.util.zip.ZipOutputStream
  * PathCast: writes a trip bundle, version 1 (docs/trip-bundle-v1.md, schema/trip-bundle/), the
  * ZIP the publisher turns into an ArcGIS StoryMaps Map Tour:
  *   manifest.json, trip.geojson (places and lines), track.gpx (the same, as GPX), photos/, and
- *   optionally map.pdf, the field map's PDF exactly as imported (manifest map.pdf).
+ *   optionally map.pdf, the field map's PDF exactly as imported (manifest map.pdf), and map.jpg,
+ *   a picture of the map with its four corners (manifest map.image).
  * Points become places (name = title, notes = description, time, photos); lines and areas become
  * lines, a recorded line with times becoming a "track".
  *
@@ -21,8 +23,11 @@ object TripBundle {
     const val FORMAT = "trip-bundle"
     const val VERSION = 1
 
+    /** The field map as a JPEG, and where its corners are on the earth (WGS84): upper-left, upper-right, lower-right, lower-left. */
+    class MapImage(val file: File, val width: Int, val height: Int, val nw: LatLon, val ne: LatLon, val se: LatLon, val sw: LatLon)
+
     /** What was written: photos included, and photos a point lists whose file is gone. */
-    data class Result(val places: Int, val lines: Int, val photos: Int, val missingPhotos: Int, val mapPdf: Boolean = false)
+    data class Result(val places: Int, val lines: Int, val photos: Int, val missingPhotos: Int, val mapPdf: Boolean = false, val mapImage: Boolean = false)
 
     fun write(
         out: OutputStream,
@@ -35,6 +40,8 @@ object TripBundle {
         now: Long = System.currentTimeMillis(),
         /** The field map's PDF, to carry in the bundle as map.pdf; null (or a missing file) for none. */
         mapPdf: File? = null,
+        /** A picture of the field map with its corners, to carry as map.jpg; null (or a missing file) for none. */
+        mapImage: MapImage? = null,
         /** The stored file for a photo's file name, or null if there isn't one. */
         photoFile: (String) -> File?,
     ): Result {
@@ -113,12 +120,17 @@ object TripBundle {
             append("\n]}\n")
         }
         val pdf = mapPdf?.takeIf { it.isFile }
+        val image = mapImage?.takeIf { it.file.isFile && it.width > 0 && it.height > 0 }
         val manifest = buildString {
             append("""{"format":"$FORMAT","version":$VERSION,"title":${str(title)},"created":${str(iso(now))},""")
             append(""""creator":{"name":${str(creatorName)},"version":${str(creatorVersion.ifBlank { "unknown" })}}""")
             val map = listOfNotNull(
                 mapName?.takeIf { it.isNotBlank() }?.let { """"name":${str(it)}""" },
                 pdf?.let { """"pdf":"map.pdf"""" },
+                image?.let {
+                    """"image":{"path":"map.jpg","width":${it.width},"height":${it.height},"corners":{""" +
+                        """"nw":${lonLat(it.nw)},"ne":${lonLat(it.ne)},"se":${lonLat(it.se)},"sw":${lonLat(it.sw)}}}"""
+                },
             )
             if (map.isNotEmpty()) append(""","map":{${map.joinToString(",")}}""")
             append("}\n")
@@ -142,8 +154,13 @@ object TripBundle {
                 pdf.inputStream().use { it.copyTo(zip) }
                 zip.closeEntry()
             }
+            if (image != null) {
+                zip.putNextEntry(ZipEntry("map.jpg"))
+                image.file.inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+            }
         }
-        return Result(places, lines, photos.size, missing, pdf != null)
+        return Result(places, lines, photos.size, missing, pdf != null, image != null)
     }
 
     /** The feature's id if it's a UUID; otherwise a UUID made from it, the same every time. */
@@ -154,6 +171,8 @@ object TripBundle {
 
     private fun position(p: org.geotrailmaps.geo.LatLon, elevation: Double?): String =
         if (elevation != null && elevation.isFinite()) "[${num(p.lon)},${num(p.lat)},${num(elevation)}]" else "[${num(p.lon)},${num(p.lat)}]"
+
+    private fun lonLat(p: LatLon): String = "[${num(p.lon)},${num(p.lat)}]"
 
     /** A JSON number; Kotlin's own Double text ("1.0E-5") is valid JSON too. */
     private fun num(d: Double): String = d.toString()

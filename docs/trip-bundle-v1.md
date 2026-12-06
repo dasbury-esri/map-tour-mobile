@@ -48,7 +48,7 @@ map.jpg | map.png    optional  the field map as a picture, placed by the corners
 | `title` | yes | Trip title. The default story title. |
 | `created` | yes | When the bundle was written, as an RFC 3339 time with an offset. |
 | `creator` | yes | The `name` and `version` of the app or tool that wrote the bundle. |
-| `map` | no | The field map used on the trip: `name` (for example the GeoPDF's file name) and `bounds` (`[west, south, east, north]` in degrees), and `pdf`, the path of the map's PDF inside the bundle (`map.pdf`; the file is then part of the bundle, and it is the file as imported, so its datum is the original's). `image`, the field map as a picture for tools that can't read a PDF: `path` (`map.jpg` or `map.png`, in the bundle), `width` and `height` in pixels, and `corners` (`nw`, `ne`, `se`, `sw`, each `[longitude, latitude]` in WGS84 or NAD83, so a datum shift is already applied). The picture is a JPEG or PNG because that is all an ArcGIS web map media layer takes (ADR-003). Readers that don't use the map ignore it. |
+| `map` | no | The field map used on the trip: `name` (for example the GeoPDF's file name) and `bounds` (`[west, south, east, north]` in degrees), and `pdf`, the path of the map's PDF inside the bundle (`map.pdf`; the file is then part of the bundle, and it is the file as imported, so its datum is the original's). `image`, the field map as a picture for tools that can't read a PDF: `path` (`map.jpg` or `map.png`, in the bundle), `width` and `height` in pixels, and `corners` (`nw`, `ne`, `se`, `sw`: the picture's upper-left, upper-right, lower-right and lower-left corners as drawn, each `[longitude, latitude]` in WGS84 or NAD83, so a datum shift is already applied; a map that isn't north-up simply has corners that aren't in a north-up rectangle). The picture is a JPEG or PNG because that is all an ArcGIS web map media layer takes (ADR-003). Readers that don't use the map ignore it. |
 | `webmap_item_id` | no | The ArcGIS web map chosen before the trip (pre-trip). The publisher uses it as the tour basemap. |
 
 ## `trip.geojson`
@@ -141,6 +141,6 @@ same place.
   time, photos with credit and alt text), recorded lines become tracks with
   their times, and drawn lines and areas become lines. The writer is
   `app/src/main/java/org/geotrailmaps/data/TripBundle.kt`. **Download trip…**
-  (in the map's ⋮ menu) offers to include the map's PDF. Each CI build
+  (in the map's ⋮ menu) offers to include the map: its PDF, and a picture of it (`map.jpg`, at most about 8 million pixels, with its corners in `map.image`). The picture is left out, with a note, for a map on an older datum that the app can't shift, or if the PDF can't be drawn. Each CI build
   validates a sample from it with `scripts/validate_trip_bundle.py`
   (jsonschema), then reads it with the publisher.

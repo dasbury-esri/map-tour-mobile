@@ -130,6 +130,16 @@ jobs:
             exit 1
           fi
           echo "$out"
+          # The sample carries a picture of the map: the publisher must accept it (a bad one is only a warning to load_bundle).
+          python3 - "$sample" <<'PY'
+          import sys
+          sys.path.insert(0, "publisher/src")
+          from maptour_publisher.bundle import load_bundle
+          b = load_bundle(sys.argv[1])
+          assert b.map_image is not None, f"the sample's map.image was not read; warnings: {b.warnings}"
+          assert not b.warnings, b.warnings
+          print("map.image read:", b.map_image.width, "x", b.map_image.height)
+          PY
 
       - name: Check the APK with the SDK's own tools
         env:

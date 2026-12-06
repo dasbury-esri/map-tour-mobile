@@ -148,6 +148,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -173,6 +174,8 @@ import org.geotrailmaps.data.MapFeatures
 import org.geotrailmaps.data.Units
 import org.geotrailmaps.ui.RouteNoticeDialog
 import org.geotrailmaps.ui.ExportDialog
+import org.geotrailmaps.ui.NoMapPicture
+import org.geotrailmaps.ui.renderMapPicture
 import org.geotrailmaps.ui.exportAndShare
 import org.geotrailmaps.ui.exportRawPositionsAndShare
 import org.geotrailmaps.ui.exportTripAndShare
@@ -672,8 +675,23 @@ private fun MapContent(
 
     fun exportTrip(name: String, features: List<Feature>, includeMap: Boolean, failed: String) = scope.launch {
         val pdf = if (includeMap && !entry.offMap) session.library.pdfFile(entry.id) else null
-        val written = exportTripAndShare(context, name, features, title, pdf) { replaceMessage(it, "Share", SnackbarDuration.Long) }
-        if (!written) showMessage(failed)
+        // The map's picture (for a web map layer) is drawn off the main thread, and left out with a note if it can't be.
+        val pictureFile = File.createTempFile("map-picture", ".jpg", context.cacheDir)
+        var picture: org.geotrailmaps.data.TripBundle.MapImage? = null
+        var note: NoMapPicture? = null
+        try {
+            if (pdf != null && geo != null) {
+                val drawn = withContext(Dispatchers.IO) {
+                    runCatching { session.library.pdfRenderer(entry.id).use { renderMapPicture(it, geo, pictureFile) } }.getOrNull()
+                }
+                picture = drawn?.first
+                note = if (drawn == null) NoMapPicture.RENDER_FAILED else drawn.second
+            }
+            val written = exportTripAndShare(context, name, features, title, pdf, picture) { replaceMessage(it, "Share", SnackbarDuration.Long) }
+            if (!written) showMessage(failed) else note?.let { showMessage(it.message, SnackbarDuration.Long) }
+        } finally {
+            pictureFile.delete()
+        }
     }
 
     fun exportRaw(name: String, trackId: String, failed: String) = scope.launch {

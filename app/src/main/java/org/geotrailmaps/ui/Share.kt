@@ -42,19 +42,22 @@ suspend fun exportFeatures(context: Context, name: String, features: List<Featur
  * tracks) and saves a copy in Downloads, as [exportFeatures]. Points whose photo files are gone
  * are written without them.
  */
-suspend fun exportTripBundle(context: Context, name: String, features: List<Feature>, mapName: String?, mapPdf: File? = null): ExportResult? {
+suspend fun exportTripBundle(
+    context: Context, name: String, features: List<Feature>, mapName: String?, mapPdf: File? = null, mapImage: TripBundle.MapImage? = null,
+): ExportResult? {
     val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "unknown"
     return export(context, name, "trip.zip", "application/zip") { file ->
         file.outputStream().use { out ->
-            TripBundle.write(out, name, features, "PathCast", version, mapName, mapPdf = mapPdf) { PhotoStore.file(context, it) }
+            TripBundle.write(out, name, features, "PathCast", version, mapName, mapPdf = mapPdf, mapImage = mapImage) { PhotoStore.file(context, it) }
         }
     }
 }
 
 /** As [exportAndShare], for a trip bundle ([exportTripBundle]). */
 suspend fun exportTripAndShare(
-    context: Context, name: String, features: List<Feature>, mapName: String?, mapPdf: File? = null, offerShare: suspend (String) -> Boolean,
-): Boolean = share(context, exportTripBundle(context, name, features, mapName, mapPdf), offerShare)
+    context: Context, name: String, features: List<Feature>, mapName: String?, mapPdf: File? = null, mapImage: TripBundle.MapImage? = null,
+    offerShare: suspend (String) -> Boolean,
+): Boolean = share(context, exportTripBundle(context, name, features, mapName, mapPdf, mapImage), offerShare)
 
 /** Writes a copy of track [trackId]'s [RawPositions] as CSV and saves it in Downloads, as [exportFeatures]. */
 suspend fun exportRawPositions(context: Context, name: String, trackId: String): ExportResult? =

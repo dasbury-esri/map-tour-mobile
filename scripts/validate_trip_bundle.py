@@ -47,6 +47,12 @@ def main(path: Path) -> int:
             problems.append(f"manifest.json: map.pdf {declared_pdf!r} is not in the bundle")
         elif not files[declared_pdf].startswith(b"%PDF-"):
             problems.append(f"{declared_pdf}: does not start with %PDF-")
+    declared_image = (((json.loads(files["manifest.json"]).get("map") or {}).get("image")) or {}).get("path") if "manifest.json" in files else None
+    if declared_image:
+        if declared_image not in files:
+            problems.append(f"manifest.json: map.image {declared_image!r} is not in the bundle")
+        elif not (files[declared_image].startswith(b"\xff\xd8") or files[declared_image].startswith(b"\x89PNG\r\n\x1a\n")):
+            problems.append(f"{declared_image}: is not a JPEG or PNG")
     if "track.gpx" in files:
         try:
             ET.fromstring(files["track.gpx"])
