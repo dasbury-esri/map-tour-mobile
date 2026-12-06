@@ -1,7 +1,7 @@
 # PathCast dev builds
 
 Development APKs of the app are built by GitHub Actions
-(`.github/workflows/pathcast-dev-apk.yml`), never on the claude LXC.
+(`.github/workflows/pathcast-dev-apk.yml`), never on a developer machine.
 
 | | |
 |---|---|
@@ -10,7 +10,7 @@ Development APKs of the app are built by GitHub Actions
 | Version | upstream's version + `-pathcast-dev.<run number>`; versionCode = run number + 100 |
 | Signing key | RSA 4096, alias `pathcast-dev`, made by `scripts/pathcast-signing-setup.sh` |
 | Certificate SHA-256 | `c2b44e3a39ca2124faf15c936307e8c17e0c71356efce904246cd0bcb593e14a` (key made 2026-12-03) |
-| Where the key lives | GitHub Actions secrets, plus the owner's KeePassXC; nowhere else |
+| Where the key lives | GitHub Actions secrets, plus the owner's password manager; nowhere else |
 | Releases | GitHub pre-releases tagged `pathcast-dev-v…` |
 
 The app name and package ID are changed only in the CI checkout. Upstream's
@@ -18,17 +18,17 @@ The app name and package ID are changed only in the CI checkout. Upstream's
 merges don't conflict. The permanent package ID waits until the account
 question is settled (after the planning session the week of 2026-12-07).
 
-## One-time setup (owner, on asker)
+## One-time setup (owner)
 
 ```
-cd /srv/Github-dasbury-esri/map-tour-mobile && git pull
+cd <your clone of map-tour-mobile> && git pull
 bash scripts/pathcast-signing-setup.sh --dry-run
 bash scripts/pathcast-signing-setup.sh
 ```
 
 The dry run makes a throwaway key in a temp folder and sends nothing to
 GitHub. The real run sets two secrets and one variable on the repo, then says
-what to put in KeePassXC before deleting `~/pathcast-signing`.
+what to put in the password manager before deleting `~/pathcast-signing`.
 
 ## Building
 
