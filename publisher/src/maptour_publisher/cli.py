@@ -24,7 +24,7 @@ from .arcgis_rest import DEFAULT_PORTAL, ArcGISClient, ArcGISError
 from .story import WEBMAP_ITEM_PLACEHOLDER, build_story
 from .bundle import BundleError, is_bundle, load_bundle, write_bundle
 from .trip import (add_photo_places, attach_photos_by_time, list_photos, load_trip, move_place,
-                   write_trip_geojson)
+                   parse_window_time, trim_trip, write_trip_geojson)
 
 DEFAULT_TZ = "America/Los_Angeles"
 
@@ -57,6 +57,15 @@ def _load_and_match(args) -> tuple:
             print(f"warning: {w}", file=sys.stderr)
     else:
         trip = load_trip(args.trip)
+    if args.start or args.end:
+        start = parse_window_time(trip, args.start, args.photo_tz, end=False) if args.start else None
+        end = parse_window_time(trip, args.end, args.photo_tz, end=True) if args.end else None
+        if start and end and end < start:
+            raise ValueError(f"--to {args.end} is before --from {args.start}")
+        for note in trim_trip(trip, start, end, args.photo_tz):
+            print(note, file=sys.stderr if note.startswith("warning:") else sys.stdout, flush=True)
+        if not trip.places and not trip.lines:
+            raise ValueError("nothing is left between --from and --to")
     matches = []
     if args.photos:
         matches = attach_photos_by_time(trip, list_photos(args.photos), args.photo_tz,
@@ -250,6 +259,11 @@ def main(argv: list[str] | None = None) -> int:
         sp.add_argument("--move", action="append", metavar="NAME=LAT,LON|NAME=@HH:MM",
                         help="move the place with this photo file name (or title) to LAT,LON, or to where "
                              "the track was at a local time; repeatable")
+        sp.add_argument("--from", dest="start", metavar="TIME",
+                        help="leave out places and track before this local time: HH:MM, YYYY-MM-DD or "
+                             "YYYY-MM-DDTHH:MM (in --photo-tz)")
+        sp.add_argument("--to", dest="end", metavar="TIME",
+                        help="leave out places and track after this local time (same forms as --from)")
         sp.add_argument("--no-photo-places", action="store_true",
                         help="leave out photos that match no waypoint, instead of making each its own place")
 

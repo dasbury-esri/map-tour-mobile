@@ -7,7 +7,7 @@ confidential: false
 state: active
 health: green
 priority: 0
-next_action: "Owner: field walk with PathCast dev .5 (record a track, points with photos, Download → Trip), then maptour --publish from the .trip.zip and report item IDs and anything clumsy."
+next_action: "Owner: republish the 12-05 walk with maptour --from/--to and a real --title; share the .trip.zip so the stale-content cause can be confirmed; rank the app backlog in session log 0021."
 updated: 2026-12-03
 extra:
   agents: [copilot-enterprise, claude]

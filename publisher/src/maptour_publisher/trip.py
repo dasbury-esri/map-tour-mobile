@@ -344,6 +344,105 @@ def move_place(trip: Trip, spec: str, display_tz: tzinfo) -> str:
     return desc
 
 
+def parse_window_time(trip: Trip, text: str, display_tz: tzinfo, end: bool) -> datetime:
+    """A --from/--to value as UTC: a full date-time, a date (start or end of that day), or HH:MM[:SS].
+
+    HH:MM takes its date from the trip, and only when everything timed in the trip is on one
+    local day; otherwise it's ambiguous and the message lists the days found.
+    """
+    text = text.strip()
+    if len(text) == 10 and text[4] == "-" and text[7] == "-":
+        day = datetime.fromisoformat(text).replace(tzinfo=display_tz)
+        return (day + timedelta(days=1) - timedelta(microseconds=1) if end else day).astimezone(timezone.utc)
+    if "T" in text or " " in text or "-" in text[1:]:
+        t = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        return (t if t.tzinfo else t.replace(tzinfo=display_tz)).astimezone(timezone.utc)
+    parts = text.split(":")
+    if len(parts) not in (2, 3) or not all(p.isdigit() for p in parts):
+        raise ValueError(f"time {text!r}: expected HH:MM, HH:MM:SS, YYYY-MM-DD or YYYY-MM-DDTHH:MM")
+    times = [t for ln in trip.lines for ts in ln.times for t in ts if t is not None]
+    times += [pl.time for pl in trip.places if pl.time is not None]
+    days = sorted({t.astimezone(display_tz).date() for t in times})
+    if not days:
+        raise ValueError(f"time {text!r}: the trip has no times to take a date from; give a full date-time")
+    if len(days) > 1:
+        raise ValueError(f"time {text!r}: the trip spans {', '.join(d.isoformat() for d in days)}; "
+                         f"give the date too, e.g. {days[-1].isoformat()}T{text}")
+    h, m, sec = (int(x) for x in parts + ["0"] * (3 - len(parts)))
+    d = days[0]
+    return datetime(d.year, d.month, d.day, h, m, sec, tzinfo=display_tz).astimezone(timezone.utc)
+
+
+def trim_trip(trip: Trip, start: datetime | None, end: datetime | None, display_tz: tzinfo) -> list[str]:
+    """Keeps only what falls between [start] and [end] (UTC, inclusive); returns what it did, one line each.
+
+    Track points are kept by time; a point without a time goes with the timed point before it
+    (or after it, at a segment's start), and a segment is cut where the kept run breaks. Lines
+    with no times at all (drawn lines, areas) and places with no time are kept, with a warning.
+    """
+    def inside(t: datetime) -> bool:
+        return (start is None or t >= start) and (end is None or t <= end)
+
+    def local(t: datetime) -> str:
+        return t.astimezone(display_tz).strftime("%Y-%m-%d %H:%M")
+
+    notes: list[str] = []
+    kept_places = []
+    for pl in trip.places:
+        if pl.time is None:
+            kept_places.append(pl)
+            notes.append(f"warning: kept place '{pl.title}': it has no time")
+        elif inside(pl.time):
+            kept_places.append(pl)
+        else:
+            notes.append(f"dropped place '{pl.title}' ({local(pl.time)}"
+                         f"{f', {len(pl.photos)} photo(s)' if pl.photos else ''})")
+    trip.places = kept_places
+
+    kept_lines = []
+    for ln in trip.lines:
+        if not any(t is not None for ts in ln.times for t in ts):
+            kept_lines.append(ln)
+            notes.append(f"warning: kept {ln.kind} '{ln.name}': it has no times")
+            continue
+        segs, tims, last = [], [], None  # last: whether the latest timed point was inside
+        for si, seg in enumerate(ln.segments):
+            ts = ln.times[si] if si < len(ln.times) else [None] * len(seg)
+            flags = []
+            for t in ts:
+                if t is not None:
+                    last = inside(t)
+                flags.append(last)
+            first = next((f for f in flags if f is not None), False)
+            flags = [first if f is None else f for f in flags]
+            run_p, run_t = [], []
+            for p, t, keep in zip(seg, ts, flags):
+                if keep:
+                    run_p.append(p)
+                    run_t.append(t)
+                    continue
+                if len(run_p) >= 2:
+                    segs.append(run_p)
+                    tims.append(run_t)
+                run_p, run_t = [], []
+            if len(run_p) >= 2:
+                segs.append(run_p)
+                tims.append(run_t)
+        total = sum(len(s) for s in ln.segments)
+        kept = sum(len(s) for s in segs)
+        if not segs:
+            notes.append(f"dropped {ln.kind} '{ln.name}' (all {total} points outside the window)")
+            continue
+        if kept < total:
+            kept_times = [t for ts in tims for t in ts if t is not None]
+            span = f", {local(kept_times[0])} to {local(kept_times[-1])}" if kept_times else ""
+            notes.append(f"trimmed {ln.kind} '{ln.name}': kept {kept} of {total} points{span}")
+        ln.segments, ln.times = segs, tims
+        kept_lines.append(ln)
+    trip.lines = kept_lines
+    return notes
+
+
 def _move_time(trip: Trip, place: Place, text: str, display_tz: tzinfo) -> datetime:
     if "T" in text or "-" in text[1:]:
         t = datetime.fromisoformat(text.replace("Z", "+00:00"))

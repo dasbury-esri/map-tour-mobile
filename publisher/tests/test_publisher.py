@@ -11,7 +11,7 @@ import tempfile
 import threading
 import unittest
 import urllib.parse
-from datetime import timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
@@ -23,8 +23,9 @@ from helpers import FIXTURE_DIR, GTM_GPX, make_jpeg  # noqa: E402
 from maptour_publisher import cli  # noqa: E402
 from maptour_publisher.exif import read_photo_info  # noqa: E402
 from maptour_publisher.story import WEBMAP_ITEM_PLACEHOLDER, build_story  # noqa: E402
-from maptour_publisher.trip import (add_photo_places, attach_photos_by_time, load_gpx, load_trip,  # noqa: E402
-                                    load_trip_geojson, move_place, position_at, write_trip_geojson)
+from maptour_publisher.trip import (Place, Trip, TrackLine, add_photo_places, attach_photos_by_time, load_gpx, load_trip,  # noqa: E402
+                                    load_trip_geojson, move_place, parse_window_time, position_at,
+                                    trim_trip, write_trip_geojson)
 from maptour_publisher.geom import line_length_m, smooth_line  # noqa: E402
 
 PACIFIC = timezone(timedelta(hours=-8))
@@ -692,6 +693,52 @@ class TripBundleSchemas(unittest.TestCase):
         self.assertTrue(list(V(ms).iter_errors(dict(manifest, version=2))))
         doc["features"][0]["properties"]["photos"] = [{"path": "photos/../x.jpg"}]
         self.assertTrue(list(V(ts).iter_errors(doc)))
+
+
+class TimeWindow(unittest.TestCase):
+    """--from/--to: last night's test point and the track before the walk are left out."""
+
+    def trip(self):
+        u = lambda d, h, m: datetime(2026, 12, d, h, m, tzinfo=timezone.utc)
+        # Pacific = UTC-8: 4 Dec 22:00 PT is 5 Dec 06:00 UTC; the walk is 5 Dec 08:00-09:00 PT.
+        return Trip("Off-map area", [
+            Place("test", "", 0, 0, u(5, 6, 0), [Path("a.jpg")]),
+            Place("bridge", "", 0, 0, u(5, 16, 30)),
+            Place("no time", "", 0, 0, None),
+        ], [
+            TrackLine("walk", [[(0, 0), (1, 1), (2, 2), (3, 3)], [(4, 4), (5, 5), (6, 6)]],
+                      [[u(5, 15, 50), u(5, 16, 5), None, u(5, 16, 20)], [u(5, 16, 40), u(5, 17, 1), u(5, 17, 2)]]),
+            TrackLine("drawn", [[(0, 0), (1, 1)]], [], kind="line"),
+        ])
+
+    def test_trim(self):
+        t = self.trip()
+        start = parse_window_time(t, "2026-12-05T08:00", PACIFIC, end=False)
+        end = parse_window_time(t, "2026-12-05T09:00", PACIFIC, end=True)
+        notes = trim_trip(t, start, end, PACIFIC)
+        self.assertEqual([p.title for p in t.places], ["bridge", "no time"])
+        walk = t.lines[0]
+        self.assertEqual(walk.segments, [[(1, 1), (2, 2), (3, 3)]])
+        self.assertEqual(walk.times, [[datetime(2026, 12, 5, 16, 5, tzinfo=timezone.utc), None,
+                                       datetime(2026, 12, 5, 16, 20, tzinfo=timezone.utc)]])
+        self.assertEqual(t.lines[1].name, "drawn")
+        self.assertIn("dropped place 'test' (2026-12-04 22:00, 1 photo(s))", notes)
+        self.assertIn("warning: kept place 'no time': it has no time", notes)
+        self.assertIn("warning: kept line 'drawn': it has no times", notes)
+        self.assertIn("trimmed track 'walk': kept 3 of 7 points, 2026-12-05 08:05 to 2026-12-05 08:20", notes)
+
+    def test_hhmm_needs_a_date_when_the_trip_spans_days(self):
+        with self.assertRaises(ValueError) as cm:
+            parse_window_time(self.trip(), "08:00", PACIFIC, end=False)
+        self.assertIn("2026-12-04, 2026-12-05", str(cm.exception))
+        self.assertIn("2026-12-05T08:00", str(cm.exception))
+
+    def test_date_only_is_the_whole_day(self):
+        t = self.trip()
+        self.assertEqual(parse_window_time(t, "2026-12-05", PACIFIC, end=False),
+                         datetime(2026, 12, 5, 8, 0, tzinfo=timezone.utc))
+        self.assertEqual(parse_window_time(t, "2026-12-05", PACIFIC, end=True),
+                         datetime(2026, 12, 6, 7, 59, 59, 999999, tzinfo=timezone.utc))
 
 
 class ClearLoadErrors(unittest.TestCase):
