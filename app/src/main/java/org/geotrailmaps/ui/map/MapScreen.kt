@@ -684,7 +684,7 @@ private fun MapContent(
                 // A big page takes several seconds to draw; say so, or it looks stuck.
                 showMessage("Drawing the map's picture…", SnackbarDuration.Indefinite)
                 val drawn = withContext(Dispatchers.IO) {
-                    runCatching { session.library.pdfRenderer(entry.id).use { renderMapPicture(it, geo, pictureFile) } }.getOrNull()
+                    runCatching { session.library.pdfRenderer(entry.id).use { renderMapPicture(it, geo, pictureFile, features.flatMap { f -> f.points }) } }.getOrNull()
                 }
                 snackbar.currentSnackbarData?.dismiss()
                 picture = drawn?.first

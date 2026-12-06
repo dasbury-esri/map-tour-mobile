@@ -7,7 +7,7 @@ confidential: false
 state: active
 health: green
 priority: 0
-next_action: "Owner: trigger a build; on the phone: Download trip… with the map (check the picture is sharp enough), publish it, and try Trim on a track; check the step buttons and the confirm. Then: rename trip from header, AI alt text."
+next_action: "Owner: trigger a build, then Download trip… again and publish: is the map picture sharp enough now? Confirm where Trim is in docs/using-pathcast.md. Then: rename trip from header, AI alt text, open exporters."
 updated: 2026-12-03
 extra:
   agents: [copilot-enterprise, claude]

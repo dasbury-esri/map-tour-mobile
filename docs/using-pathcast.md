@@ -1,0 +1,40 @@
+# Using PathCast in the field
+
+Where things are in the app (the dev builds, `docs/pathcast-dev-builds.md`).
+Written from the owner's field tests; if a screen has moved, fix it here.
+
+## Before the walk
+
+- Import the map PDF. A GeoPDF with location information shows your position.
+  USGS TopoView historical maps (American polyconic, NAD27) are read and shifted to
+  GPS coordinates. A map on another older datum shows a warning and its position is off.
+- Start recording a track (the record button on the map).
+
+## On the walk
+
+- **Add a place:** **+ Add → Point**, or **+ Add → Photo** (opens the camera, makes a point
+  at your position, and drops the point again if you cancel without a photo or text).
+- A place's **name** is its title in the tour and its **description** its text.
+  Up to 5 photos per place; add a credit and alt text under each.
+- **Marker style** (colour, icon) matters only on this map, not in a tour, so it is folded
+  away: tap "Marker style (this map only)…" to open it.
+
+## After the walk
+
+- **Trim the track:** open the track's sheet and tap **Trim**, next to Download and
+  Continue recording. (Tap the track on the map, or open it from the Tracks screen.) It is
+  there only for a finished track, not while recording.
+  - Drag the two handles; the green dot is the new start and the red dot the new end.
+    ◀ ▶ move an end one point at a time. The sketch shows what stays and what goes.
+  - Trim asks to confirm, then deletes the rest of the track. There is no undo, so
+    download the trip first if you might want the whole walk.
+  - Moving time and total climb are dropped (they belong to the whole walk).
+- **Download trip…:** the map's ⋮ menu. Choose what to include; keep **Include the map** ticked to
+  carry the map's PDF and a picture of the part of the map around your trip.
+  - The picture is what a web map can show under the track (it takes only a JPEG or PNG). It
+    covers your places and tracks with a margin, at least about 5 inches of paper across, so a
+    short walk on a large map gets a sharp picture. A walk that spans the map gets the whole page
+    at about 9 m a pixel on a map 30 km wide, which is soft.
+  - Left out, with a message, for a map on an older datum or if the PDF can't be drawn.
+- Publish with the publisher: `python3 publisher/run.py maptour <the .trip.zip> --out <new folder> --publish`
+  (see `publisher/README.md`). With no places, only the web map is made.
