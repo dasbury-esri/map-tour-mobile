@@ -15,7 +15,8 @@ walk, Download trip…, publish, check the story; and the screen-sharing setup.
 
 | # | Item | Why it ranks here | Effort |
 |---|---|---|---|
-| 1 | **In-app track trim** (start and end) * | Raised in the field. The publisher can trim by time, but a walker can't know that at the trailhead. | 1–2 days: a trim sheet on a track, with the stats and drawing kept right |
+| 1 | ~~In-app track trim~~ **built 2026-12-05, not yet seen on a phone** | A "Trim" button on a finished track: a slider with two handles, a sketch of what stays, step buttons, a confirm. Cuts points, times, elevations and breaks; moving time and ascent are dropped, not guessed. | Follow-ups: trim a track by dragging on the map; an undo |
+| 1b | ~~Map picture in the bundle (`map.image`)~~ **built 2026-12-05, not yet compiled or seen on a phone** | Download trip… draws the map at up to about 8 million pixels (115 dpi on a letter-size-and-a-half page) and writes `map.jpg` with its corners. Softer than a GDAL JPEG; `--map-image` still gives the sharp one. | Sharper (tiled render) only if the owner finds it too soft |
 | 2 | **AI-written alt text** in the publisher | The owner's requirement from the start; builder parity. Decision first: which model, and whether photos may leave the machine. | 0.5–1 day once the service is chosen |
 | 3 | **Rename the trip from the map's header** * | Small; the title is what the tour shows. | 2–4 hours |
 | 4 | **Datum handling for other imported maps** * | USGS TopoView PDFs (polyconic, NAD27) are now read and shifted (2026-12-05, `OldMaps.kt`). Other NAD27 maps (UTM, geographic, ISO PDFs) still show the older-datum warning and aren't shifted. The 3-parameter shift is checked in California only; the NADCON grid would be exact. | 1–2 days: read the PDF's datum, convert the corners, test on a real quad |

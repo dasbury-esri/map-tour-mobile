@@ -50,6 +50,7 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FiberManualRecord
@@ -130,6 +131,7 @@ import org.geotrailmaps.data.FeatureLayer
 import org.geotrailmaps.data.Formats
 import org.geotrailmaps.data.PointNames
 import org.geotrailmaps.data.Settings
+import org.geotrailmaps.data.TrackTrim
 import org.geotrailmaps.data.Trails
 import org.geotrailmaps.data.Units
 import org.geotrailmaps.geo.Geodesy
@@ -344,6 +346,8 @@ fun FeatureEditSheet(
     /** PathCast: open the camera once, for a point just made with + > Photo. */
     startCamera: Boolean = false,
     onCameraStarted: () -> Unit = {},
+    /** PathCast: replace a finished track with a trimmed copy of itself; null hides Trim. (Not [onSave]: that keeps a track's points.) */
+    onTrim: ((Feature) -> Unit)? = null,
 ) {
     val recentIcons by settings.recentIcons.collectAsState()
     val nameCounts by settings.nameCounts.collectAsState()
@@ -353,6 +357,7 @@ fun FeatureEditSheet(
     var time by remember(feature.id) { mutableLongStateOf(feature.time ?: feature.createdAt) }
     var notes by remember(feature.id) { mutableStateOf(feature.notes) }
     var confirmingDelete by remember { mutableStateOf(false) }
+    var trimming by remember(feature.id) { mutableStateOf(false) }
     var color by remember(feature.id) { mutableIntStateOf(feature.color) }
     var icon by remember(feature.id) { mutableStateOf(feature.icon) }
     var opacity by remember(feature.id) { mutableFloatStateOf(feature.lineOpacity) }
@@ -411,6 +416,14 @@ fun FeatureEditSheet(
                         Icon(Icons.Filled.Download, null, Modifier.size(18.dp))
                         Spacer(Modifier.size(6.dp))
                         Text("Download")
+                    }
+                    // PathCast: cut the ends off a finished recording (the walk back to the car, a pocket's worth of fixes).
+                    if (onTrim != null && track.recording == null && feature.points.size >= 3) {
+                        OutlinedButton(onClick = { trimming = true }) {
+                            Icon(Icons.Filled.ContentCut, null, Modifier.size(18.dp))
+                            Spacer(Modifier.size(6.dp))
+                            Text("Trim")
+                        }
                     }
                     if (onContinueTrack != null) {
                         OutlinedButton(onClick = { close(); onContinueTrack() }) {
@@ -552,6 +565,14 @@ fun FeatureEditSheet(
                 TextButton(onClick = ::close) { Text("Done") }
             }
         }
+    }
+    if (trimming && onTrim != null && track != null && feature.points.size >= 3) {
+        TrimTrackDialog(
+            feature = feature,
+            units = units,
+            onTrim = { from, to -> trimming = false; onTrim(TrackTrim.trim(feature, from, to)) },
+            onDismiss = { trimming = false },
+        )
     }
     if (confirmingDelete) {
         ConfirmDeleteDialog(

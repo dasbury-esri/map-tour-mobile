@@ -7,7 +7,7 @@ confidential: false
 state: active
 health: green
 priority: 0
-next_action: "Owner: pull, then publish with --map-image (JPEG + world file) and check the field map sits under the track in Map Viewer; build and test TopoView import and Download trip with the map PDF. Then: the app writes map.image (render PDF to JPEG)."
+next_action: "Owner: trigger a build; on the phone: Download trip… with the map (check the picture is sharp enough), publish it, and try Trim on a track; check the step buttons and the confirm. Then: rename trip from header, AI alt text."
 updated: 2026-12-03
 extra:
   agents: [copilot-enterprise, claude]

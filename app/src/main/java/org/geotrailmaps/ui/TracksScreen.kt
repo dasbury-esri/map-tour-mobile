@@ -231,6 +231,7 @@ fun TracksScreen(
                     }
                 }
             },
+            onTrim = { trimmed -> library.updateGlobal { d -> d.withFeature(f.id) { trimmed } } },
             onDelete = {
                 library.updateGlobal { it.removeFeature(f.id) }
             },

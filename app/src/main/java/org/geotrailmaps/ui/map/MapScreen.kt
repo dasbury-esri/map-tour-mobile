@@ -1290,6 +1290,7 @@ private fun MapContent(
                 }
             },
             onSave = session::upsert,
+            onTrim = { trimmed -> session.upsert(trimmed) },
             onDelete = {
                 if (f.id == selectedId) selectedId = null
                 session.delete(f.id)
