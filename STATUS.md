@@ -7,7 +7,7 @@ confidential: false
 state: active
 health: green
 priority: 0
-next_action: "Owner: republish the 12-05 walk with maptour --from/--to and a real --title; share the .trip.zip so the stale-content cause can be confirmed; rank the app backlog in session log 0021."
+next_action: "Owner: run the PathCast dev APK workflow (Download trip, + Add > Photo, folded marker style); test on the phone; republish the 12-05 walk with maptour --from 2026-12-05 and a real --title."
 updated: 2026-12-03
 extra:
   agents: [copilot-enterprise, claude]

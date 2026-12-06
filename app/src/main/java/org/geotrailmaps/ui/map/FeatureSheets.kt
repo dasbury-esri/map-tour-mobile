@@ -429,7 +429,11 @@ fun FeatureEditSheet(
             OutlinedTextField(notes, { notes = it }, label = { Text(if (feature.type == FeatureType.POINT) "Description" else "Notes") }, minLines = 2, modifier = Modifier.fillMaxWidth())
             if (feature.type == FeatureType.POINT) TimeRow(time) { time = it }
             // PathCast: photos for the point's place in a Map Tour.
-            if (feature.type == FeatureType.POINT) key(feature.id) { PhotoRow(photos, startCamera, onCameraStarted) { photos = it } }
+            if (feature.type == FeatureType.POINT) key(feature.id) { PhotoRow(
+                photos, startCamera, onCameraStarted,
+                // + > Photo, then no photo and nothing typed: the point was only made for the photo, so it goes.
+                onStartCameraCancelled = { if (photos.isEmpty() && name.isBlank() && notes == feature.notes) { onDelete(); onDismiss() } },
+            ) { photos = it } }
             if (!showStyle) TextButton(onClick = { showStyle = true }) { Text("Marker style (this map only)…") }
             // Keyed so a different point gets its own row state, like the fields above.
             if (showStyle && feature.type == FeatureType.POINT) key(feature.id) { IconRow(icon, recentIcons) { icon = it } }

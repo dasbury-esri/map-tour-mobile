@@ -72,6 +72,8 @@ fun PhotoRow(
     /** Open the camera as soon as the row is shown (a point just made with + > Photo). */
     startCamera: Boolean = false,
     onCameraStarted: () -> Unit = {},
+    /** That camera was backed out of without a photo. */
+    onStartCameraCancelled: () -> Unit = {},
     onChange: (List<PointPhoto>) -> Unit,
 ) {
     val context = LocalContext.current
@@ -81,6 +83,7 @@ fun PhotoRow(
     val change by rememberUpdatedState(onChange)
     // Survives the app being stopped while the camera is open.
     var cameraFile by rememberSaveable { mutableStateOf<String?>(null) }
+    var cameraFromStart by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Int?>(null) }
     val room = PointPhoto.MAX_PER_POINT - photos.size
 
@@ -93,6 +96,8 @@ fun PhotoRow(
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
         val file = cameraFile?.let(::File) ?: return@rememberLauncherForActivityResult
         cameraFile = null
+        val fromStart = cameraFromStart
+        cameraFromStart = false
         if (taken && file.length() > 0) {
             add(listOf(file.name))
             scope.launch {
@@ -101,6 +106,7 @@ fun PhotoRow(
             }
         } else {
             file.delete()
+            if (fromStart) onStartCameraCancelled()
         }
     }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(PointPhoto.MAX_PER_POINT)) { uris ->
@@ -131,7 +137,10 @@ fun PhotoRow(
     LaunchedEffect(startCamera) {
         if (startCamera) {
             onCameraStarted()
-            if (room > 0) takePhoto()
+            if (room > 0) {
+                cameraFromStart = true
+                takePhoto()
+            }
         }
     }
 
@@ -145,7 +154,7 @@ fun PhotoRow(
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(enabled = room > 0, onClick = ::takePhoto) {
+            OutlinedButton(enabled = room > 0, onClick = { takePhoto() }) {
                 Icon(Icons.Filled.PhotoCamera, null, Modifier.size(18.dp))
                 Spacer(Modifier.size(6.dp))
                 Text("Take photo")
