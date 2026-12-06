@@ -7,7 +7,7 @@ confidential: false
 state: active
 health: green
 priority: 0
-next_action: "Owner: rerun the build (run 47622860988 failed resolving the Kotlin plugin, likely transient); then Download trip… on a walk and publish: is the map picture sharp now? Confirm where Trim is in docs/using-pathcast.md. Then: rename trip from header, AI alt text, open exporters."
+next_action: "Owner: trigger a build; try Name this trip and check the title in Download trip; try docs/publish-from-the-phone.md in Termux before Monday; pick Monday's demo (screenshots of the real app plus Termux, or a live Termux publish). Then: AI alt text, open exporters."
 updated: 2026-12-03
 extra:
   agents: [copilot-enterprise, claude]
