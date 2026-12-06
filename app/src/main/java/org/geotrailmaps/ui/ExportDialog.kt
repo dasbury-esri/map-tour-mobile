@@ -62,14 +62,18 @@ fun ExportDialog(
     onDownloadRaw: ((name: String) -> Unit)? = null,
     /** PathCast: offers "Trip", a trip bundle for the publisher; gets the name without extension and the chosen features. */
     onDownloadTrip: ((name: String, features: List<Feature>) -> Unit)? = null,
+    /** PathCast: only the trip format (with [onDownloadTrip]); the name is the trip's title too. */
+    tripOnly: Boolean = false,
+    /** PathCast: features to start unticked (e.g. from earlier days). */
+    initiallyUnticked: Set<String> = emptySet(),
 ) {
     var name by rememberSaveable { mutableStateOf(defaultName) }
-    var format by rememberSaveable { mutableStateOf(if (defaultKml) KML else GPX) }
+    var format by rememberSaveable { mutableStateOf(if (tripOnly) TRIP else if (defaultKml) KML else GPX) }
     val kml = format == KML
     val raw = format == RAW && onDownloadRaw != null
     val trip = format == TRIP && onDownloadTrip != null
     // The ones unticked, so a feature added while this is open (a track being recorded) is included.
-    val unticked = remember { mutableStateMapOf<String, Boolean>() }
+    val unticked = remember { mutableStateMapOf<String, Boolean>().apply { initiallyUnticked.forEach { put(it, true) } } }
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
 
     // Features drawn in the app (or in a layer that's gone) first, then each layer.
@@ -97,17 +101,17 @@ fun ExportDialog(
                         OutlinedTextField(
                             value = name,
                             onValueChange = { name = it },
-                            label = { Text("File name") },
+                            label = { Text(if (trip) "Title (also the file name)" else "File name") },
                             suffix = { Text(if (raw) ".csv" else if (trip) ".trip.zip" else if (kml) ".kml" else ".gpx") },
                             isError = fileName.isEmpty(),
-                            supportingText = if (fileName.isEmpty()) ({ Text("Enter a file name") }) else null,
+                            supportingText = if (fileName.isEmpty()) ({ Text(if (trip) "Enter a title" else "Enter a file name") }) else null,
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         val formats = listOf(KML to "KML", GPX to "GPX") + (if (onDownloadRaw != null) listOf(RAW to "Raw GPS") else emptyList()) +
                             if (onDownloadTrip != null) listOf(TRIP to "Trip") else emptyList()
-                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        if (!tripOnly) SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                             formats.forEachIndexed { i, (f, label) ->
                                 SegmentedButton(
                                     selected = format == f || f == GPX && (format == RAW && !raw || format == TRIP && !trip),
@@ -119,7 +123,8 @@ fun ExportDialog(
                             }
                         }
                         if (trip) Text(
-                            "A trip bundle (ZIP) for PathCast's publisher: points with their titles, notes and photos, plus lines and tracks.",
+                            "A trip bundle (ZIP) for PathCast's publisher: points with their titles, notes and photos, plus lines and tracks." +
+                                if (initiallyUnticked.isNotEmpty()) " ${initiallyUnticked.size} from earlier days started unticked; tick them below to include them." else "",
                             style = MaterialTheme.typography.bodySmall,
                         )
                         if (raw) Text(

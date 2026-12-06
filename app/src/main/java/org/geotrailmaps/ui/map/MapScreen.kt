@@ -175,6 +175,7 @@ import org.geotrailmaps.ui.ExportDialog
 import org.geotrailmaps.ui.exportAndShare
 import org.geotrailmaps.ui.exportRawPositionsAndShare
 import org.geotrailmaps.ui.exportTripAndShare
+import org.geotrailmaps.data.TripSelection
 import org.geotrailmaps.data.overlaps
 import org.geotrailmaps.geo.GeoReference
 import org.geotrailmaps.geo.Geodesy
@@ -391,6 +392,7 @@ private fun MapContent(
     val expandedGroups = remember { mutableStateMapOf<String, Boolean>() }
     var showInfo by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
+    var exportingTrip by remember { mutableStateOf(false) }
     val tilePaint = remember { android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG) }
     // System bars and cutouts, but not the keyboard: the map's controls must not jump when a
     // sheet's text field opens the keyboard.
@@ -1006,6 +1008,7 @@ private fun MapContent(
                         onSavePdf = { savePdfLauncher.launch(title.replace('/', '_') + ".pdf") },
                         onZoomToMap = { following = false; viewport.fit() },
                         onExport = { exporting = true },
+                        onExportTrip = { exportingTrip = true },
                     )
                 },
                 modifier = Modifier.onSizeChanged {
@@ -1450,11 +1453,25 @@ private fun MapContent(
             export(name, chosen, layers, kml, "Couldn't export the features. Storage may be full.")
         },
         onDismiss = { exporting = false },
-        onDownloadTrip = { name, chosen ->
-            exporting = false
-            exportTrip(name, chosen, "Couldn't export the trip. Storage may be full.")
-        },
     )
+    // PathCast: the latest day's points and tracks, titled with its date; earlier days start unticked.
+    if (exportingTrip) {
+        val zone = remember { java.time.ZoneId.systemDefault() }
+        ExportDialog(
+            defaultName = remember { TripSelection.defaultName(session.features, zone, java.util.Locale.getDefault()) },
+            features = session.features,
+            layers = session.layers,
+            title = "Download trip",
+            onDownload = { _, _, _ -> },
+            onDismiss = { exportingTrip = false },
+            onDownloadTrip = { name, chosen ->
+                exportingTrip = false
+                exportTrip(name, chosen, "Couldn't export the trip. Storage may be full.")
+            },
+            tripOnly = true,
+            initiallyUnticked = remember { TripSelection.otherDays(session.features, zone) },
+        )
+    }
 }
 
 @Composable
@@ -1469,6 +1486,8 @@ private fun MapMenu(
     onSavePdf: () -> Unit,
     onZoomToMap: () -> Unit,
     onExport: () -> Unit,
+    /** PathCast: "Download trip…", a trip bundle for the publisher. */
+    onExportTrip: (() -> Unit)? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
@@ -1477,6 +1496,7 @@ private fun MapMenu(
             if (hasPdf) DropdownMenuItem(text = { Text("Zoom to whole map") }, onClick = { open = false; onZoomToMap() })
             else DropdownMenuItem(text = { Text("Zoom to features") }, enabled = canZoomToFeatures, onClick = { open = false; onZoomToFeatures() })
             DropdownMenuItem(text = { Text("Import GPX / KML…") }, enabled = canImport, onClick = { open = false; onImport() })
+            if (onExportTrip != null) DropdownMenuItem(text = { Text("Download trip…") }, enabled = canExport, onClick = { open = false; onExportTrip() })
             DropdownMenuItem(text = { Text("Download features…") }, enabled = canExport, onClick = { open = false; onExport() })
             if (hasPdf) DropdownMenuItem(text = { Text("Export PDF…") }, onClick = { open = false; onSavePdf() })
         }
