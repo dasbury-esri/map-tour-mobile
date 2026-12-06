@@ -7,7 +7,7 @@ confidential: false
 state: active
 health: green
 priority: 0
-next_action: "Owner: run publisher whoami (can this account publish hosted feature layers?); hand-build a web map with a media layer and run publisher fetch on it; build and test Download trip with the map PDF box."
+next_action: "Owner: run publisher fetch on web map 247d26938f23472cbcaeac3aabf212f5 (media layer) and share the folder; trigger a build to test TopoView import and Download trip with the map PDF; accept or revise ADR-003."
 updated: 2026-12-03
 extra:
   agents: [copilot-enterprise, claude]
