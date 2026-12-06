@@ -145,7 +145,7 @@ fun PhotoRow(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Photos (${photos.size} of ${PointPhoto.MAX_PER_POINT})", style = MaterialTheme.typography.bodyMedium)
+        Text("Up to ${PointPhoto.MAX_PER_POINT} photos per location (${photos.size} so far)", style = MaterialTheme.typography.bodyMedium)
         if (photos.isNotEmpty()) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 photos.forEachIndexed { i, p ->

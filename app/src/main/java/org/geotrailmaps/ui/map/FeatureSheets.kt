@@ -434,7 +434,9 @@ fun FeatureEditSheet(
                 // + > Photo, then no photo and nothing typed: the point was only made for the photo, so it goes.
                 onStartCameraCancelled = { if (photos.isEmpty() && name.isBlank() && notes == feature.notes) { onDelete(); onDismiss() } },
             ) { photos = it } }
-            if (!showStyle) TextButton(onClick = { showStyle = true }) { Text("Marker style (this map only)…") }
+            if (feature.type == FeatureType.POINT) TextButton(onClick = { showStyle = !showStyle }) {
+                Text(if (showStyle) "Hide marker style" else "Marker style (this map only)…")
+            }
             // Keyed so a different point gets its own row state, like the fields above.
             if (showStyle && feature.type == FeatureType.POINT) key(feature.id) { IconRow(icon, recentIcons) { icon = it } }
             if (showStyle) Row(Modifier.fillMaxWidth()) {
