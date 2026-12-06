@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import email.parser
 import email.policy
 import json
@@ -1098,5 +1099,27 @@ class SavedSignIn(unittest.TestCase):
         self.assertTrue(gone)
 
 
+class MissingTimeZoneDatabaseTest(unittest.TestCase):
+    """Termux has no tz database unless tzdata is installed: starting up must not fail, and a time that needs
+    the zone must say why."""
+
+    def test_default_zone_missing_does_not_stop_startup(self):
+        from unittest import mock
+        from maptour_publisher import cli
+        from datetime import datetime
+        real = cli._tz
+        def no_database(value):
+            if value == cli.DEFAULT_TZ:
+                raise argparse.ArgumentTypeError("no database")
+            return real(value)
+        with mock.patch.object(cli, "_tz", no_database):
+            zone = cli._default_tz()
+        with self.assertRaises(ValueError) as why:
+            datetime(2026, 12, 6, 9, 0, tzinfo=zone).astimezone(timezone.utc)
+        self.assertIn("tzdata", str(why.exception))
+        self.assertIn("--photo-tz", str(why.exception))
+
+
 if __name__ == "__main__":
     unittest.main()
+

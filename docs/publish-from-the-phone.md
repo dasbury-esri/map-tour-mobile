@@ -22,6 +22,12 @@ happens.
    ```
    The repository is public, so cloning needs no sign-in. Later, `git -C map-tour-mobile pull` updates the publisher.
 3. Check it: `python3 map-tour-mobile/publisher/run.py --help` should list `maptour`, `trip`, `fetch` and `whoami`.
+   - **First run on a phone (2026-12-07): Python 3.14 in Termux has no time zone database**, and the publisher
+     stopped at start-up with `No module named 'tzdata'` / `unknown time zone 'America/Los_Angeles'`. It now
+     starts without one (commit after `939a8c1`; `git pull` in `map-tour-mobile`). A trip from the app doesn't
+     need the zone, because its photo times carry an offset. If a command says it needs one, install it with
+     `pip install tzdata` (`pkg install python-pip` first if there is no `pip`); `pkg install tzdata` may also
+     work, which is not checked.
 
 ## Each trip
 

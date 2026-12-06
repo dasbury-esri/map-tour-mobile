@@ -50,6 +50,38 @@ def _tz(value: str) -> tzinfo:
             f"unknown time zone {value!r} ({e}); use an offset like -08:00, or `pip install tzdata`")
 
 
+class _MissingZone(tzinfo):
+    """The default zone when the machine has no time zone database (Termux, Windows without tzdata).
+
+    Most trips never need it: the app writes photo times with an offset. It fails, with a message, only if a
+    photo or a time on the command line has no offset and so needs the zone.
+    """
+
+    def __init__(self, name: str):
+        self.name = name
+
+    def _fail(self):
+        raise ValueError(f"this machine has no time zone database for {self.name!r} (needed for a time with "
+                         "no offset): run `pip install tzdata` (Termux: `pkg install tzdata`), or give "
+                         "--photo-tz as an offset such as -08:00")
+
+    def utcoffset(self, dt):
+        self._fail()
+
+    def dst(self, dt):
+        self._fail()
+
+    def tzname(self, dt):
+        self._fail()
+
+
+def _default_tz() -> tzinfo:
+    try:
+        return _tz(DEFAULT_TZ)
+    except argparse.ArgumentTypeError:
+        return _MissingZone(DEFAULT_TZ)
+
+
 def _load_and_match(args) -> tuple:
     args.bundle_manifest = {}
     args.bundle_map_pdf = None
@@ -386,7 +418,7 @@ def main(argv: list[str] | None = None) -> int:
         sp.add_argument("trip", type=Path, help="GPX file (e.g. a Geo Trail Maps export), trip.geojson, "
                                                 "or a trip bundle (.trip.zip or folder)")
         sp.add_argument("--photos", type=Path, help="folder of JPEG/PNG photos to match to places by time")
-        sp.add_argument("--photo-tz", type=_tz, default=_tz(DEFAULT_TZ),
+        sp.add_argument("--photo-tz", type=_tz, default=_default_tz(),
                         help=f"time zone of photo clocks when the photo has no offset (default {DEFAULT_TZ})")
         sp.add_argument("--window", type=float, default=15,
                         help="max minutes between a photo and its place's time (default 15)")
