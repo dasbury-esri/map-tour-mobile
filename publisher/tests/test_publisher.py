@@ -625,6 +625,37 @@ class MapImageLayer(unittest.TestCase):
             wm2 = json.loads((d / "build2" / "webmap.json").read_text())
             self.assertEqual([l["layerType"] for l in wm2["data"]["operationalLayers"]], ["ArcGISFeatureLayer"])
 
+    def test_a_track_with_no_places_makes_only_the_web_map(self):
+        import re as _re
+        no_places = _re.sub(r"<wpt .*?</wpt>\n", "", GTM_GPX, flags=_re.S)
+        self.assertNotIn("<wpt", no_places)
+        FakeArcGIS.calls = []
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), FakeArcGIS)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        portal = f"http://127.0.0.1:{srv.server_address[1]}"
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                d = Path(d)
+                (d / "t.gpx").write_text(no_places)
+                jpg = make_jpeg(d / "m.jpg")
+                (d / "m.wld").write_text("0.0000231360\n0\n0\n-0.0000183150\n-117.1730\n32.7120\n")
+                with mock.patch.dict("os.environ", {"ARCGIS_TOKEN": "T"}):
+                    rc = cli.main(["maptour", str(d / "t.gpx"), "--map-image", str(jpg), "--out", str(d / "build"),
+                                   "--publish", "--portal", portal])
+                self.assertEqual(rc, 0)
+                self.assertFalse((d / "build" / "draft.json").exists())
+                wm = json.loads((d / "build" / "webmap.json").read_text())
+                self.assertEqual([l["layerType"] for l in wm["data"]["operationalLayers"]], ["MediaLayer", "ArcGISFeatureLayer"])
+                adds = [c for c in FakeArcGIS.calls if c[1].endswith("/addItem")]
+                self.assertEqual(len(adds), 1)  # the web map; no story
+                self.assertEqual(len([c for c in FakeArcGIS.calls if c[2].get("resourcesPrefix") == b"media"]), 1)
+                # No track either: nothing to make, and it says so.
+                (d / "empty.gpx").write_text('<?xml version="1.0"?><gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"></gpx>')
+                self.assertNotEqual(cli.main(["maptour", str(d / "empty.gpx"), "--out", str(d / "b2")]), 0)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
     def test_upload_goes_to_the_web_maps_media_folder(self):
         FakeArcGIS.calls = []
         srv = ThreadingHTTPServer(("127.0.0.1", 0), FakeArcGIS)

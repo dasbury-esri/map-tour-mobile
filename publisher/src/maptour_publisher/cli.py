@@ -22,9 +22,9 @@ from pathlib import Path
 
 from . import __version__, credentials
 from .arcgis_rest import DEFAULT_PORTAL, ArcGISClient, ArcGISError
-from .story import WEBMAP_ITEM_PLACEHOLDER, build_story
+from .story import WEBMAP_ITEM_PLACEHOLDER, build_story, build_track_webmap
 from .bundle import BundleError, is_bundle, load_bundle, write_bundle
-from .mapimage import check as check_map_image, from_world_file
+from .mapimage import check as check_map_image, from_world_file, resource_name
 from .trip import (add_photo_places, attach_photos_by_time, list_photos, load_trip, move_place,
                    parse_window_time, trim_trip, write_trip_geojson)
 
@@ -125,6 +125,12 @@ def cmd_maptour(args) -> int:
     if webmap and not args.webmap:
         print(f"Using the trip bundle's pre-trip web map {webmap} as the basemap")
         args.webmap = webmap
+    if not trip.places:
+        if not trip.lines or webmap:
+            print("error: the trip has no places (no GPX waypoints / GeoJSON points), so there is no tour to make. "
+                  "Add a point in the app, or give a GPX with waypoints.", file=sys.stderr)
+            return 2
+        return _cmd_webmap_only(args, trip)
     build = build_story(trip, title=args.title, byline=args.byline, webmap_item_id=webmap,
                         include_track_webmap=not args.no_track, smooth_m=args.smooth_track,
                         place_scale=args.place_scale, photo_credit=args.photo_credit,
@@ -168,6 +174,32 @@ def cmd_maptour(args) -> int:
           f"track web map: {'yes' if build.webmap else 'no'}.")
     if not args.publish:
         print("Nothing was uploaded. Add --publish to create the items in ArcGIS Online.")
+        return 0
+    return _publish(out, title, args)
+
+
+def _cmd_webmap_only(args, trip) -> int:
+    """A trip with a track but no places: the web map (track, and the field map picture) with no story."""
+    out: Path = args.out
+    if out.exists() and any(out.iterdir()):
+        print(f"error: {out} exists and is not empty. Each run needs a new, empty --out folder.", file=sys.stderr)
+        return 2
+    title = args.title or trip.title or "Trip"
+    image = None if args.no_map_image else args.map_image
+    wm = build_track_webmap(trip, title=f"{title} — track", smooth_m=args.smooth_track,
+                            min_scale=args.place_scale, map_image=image)
+    out.mkdir(parents=True, exist_ok=True)
+    if image is not None:
+        (out / "webmap-media").mkdir()
+        shutil.copy2(image.path, out / "webmap-media" / resource_name(image))
+    (out / "webmap.json").write_text(json.dumps(wm, ensure_ascii=False, indent=1), encoding="utf-8")
+    (out / "build.json").write_text(json.dumps({
+        "title": title, "built": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "publisher_version": __version__, "source": str(Path(args.trip).name), "places": 0,
+        "lines": len(trip.lines), "web_map_only": True}, indent=1), encoding="utf-8")
+    print(f"Built {out}: no places, so only the web map (track{' and field map picture' if image else ''}); no story.")
+    if not args.publish:
+        print("Nothing was uploaded. Add --publish to create the web map in ArcGIS Online.")
         return 0
     return _publish(out, title, args)
 
@@ -278,7 +310,8 @@ def _publish(out: Path, title: str, args) -> int:
     try:
         client = _client(args)
         print(f"Signed in as {client.username} at {client.portal}")
-        draft_text = (out / "draft.json").read_text(encoding="utf-8")
+        draft_path = out / "draft.json"
+        draft_text = draft_path.read_text(encoding="utf-8") if draft_path.exists() else None  # None: web map only
         webmap_path = out / "webmap.json"
         if webmap_path.exists():
             wm = json.loads(webmap_path.read_text(encoding="utf-8"))
@@ -293,7 +326,15 @@ def _publish(out: Path, title: str, args) -> int:
             for i, m in enumerate(media, 1):
                 client.add_resource(wm_id, m.name, m.read_bytes(), prefix="media")
                 print(f"  uploaded map image {i}/{len(media)}")
-            draft_text = draft_text.replace(WEBMAP_ITEM_PLACEHOLDER, wm_id)
+            if draft_text is not None:
+                draft_text = draft_text.replace(WEBMAP_ITEM_PLACEHOLDER, wm_id)
+        if draft_text is None:
+            _write_published(out, args.portal, created, complete=True)
+            print("\nItems created (list these in the session log):")
+            for t, i, n in created:
+                print(f"  {t:9} {i}  '{n}'  {args.portal}/home/item.html?id={i}  private")
+            print(f"\nOpen the web map:\n  {args.portal}/home/webmap/viewer.html?webmap={created[-1][1]}")
+            return 0
         story_id = client.add_item(
             title=title, item_type="StoryMap", type_keywords=STORY_DRAFT_KEYWORDS,
             tags=["map-tour-mobile"], snippet="Map Tour built by map-tour-mobile")
