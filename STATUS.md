@@ -7,7 +7,7 @@ confidential: false
 state: active
 health: green
 priority: 0
-next_action: "Owner: run the PathCast dev APK workflow (Download trip, + Add > Photo, folded marker style); test on the phone; republish the 12-05 walk with maptour --from 2026-12-05 and a real --title."
+next_action: "Owner: run publisher whoami (can this account publish hosted feature layers?); hand-build a web map with a media layer and run publisher fetch on it; build and test Download trip with the map PDF box."
 updated: 2026-12-03
 extra:
   agents: [copilot-enterprise, claude]
