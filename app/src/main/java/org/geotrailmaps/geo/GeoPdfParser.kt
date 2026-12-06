@@ -166,6 +166,8 @@ object GeoPdfParser {
                 val utm: (Double, Double) -> LatLon = { x, y -> Utm.toLatLon(Utm.Coord(zone, north, x, y)) }
                 utm
             }
+            // PathCast: USGS historical topographic maps (TopoView), American polyconic on NAD27.
+            "PH" -> polyconic(pdf, projection)
             else -> error("Unsupported LGIDict projection $type")
         }
 
@@ -184,8 +186,34 @@ object GeoPdfParser {
             registration.mapNotNull { pdf.numbers(it)?.takeIf { r -> r.size >= 4 } }
                 .map { r -> toLatLon(r[2], r[3]) to space.toPage(r[0], r[1]) }
         }
-        val name = text(pdf, lgi["Description"])
+        val name = text(pdf, lgi["Description"])?.let {
+            // Not named for the datum: the shift is applied (see Nad27), so no older-datum warning.
+            if (type == "PH" && isNad27(pdf, projection)) "$it (older datum, shifted to WGS84)" else it
+        }
         return GeoReference(controlPoints, neatUser.map { (x, y) -> space.toPage(x, y) }, name)
+    }
+
+    private fun isNad27(pdf: PdfFile, projection: Map<String, Any?>) = text(pdf, projection["Datum"])?.uppercase()?.startsWith("NAS") == true
+
+    /** American polyconic ("PH"), in metres, on NAD27 (shifted to WGS84) or on a modern datum. */
+    private fun polyconic(pdf: PdfFile, projection: Map<String, Any?>): (Double, Double) -> LatLon {
+        fun number(key: String) = text(pdf, projection[key])?.trim()?.toDoubleOrNull()
+        val lat0 = number("OriginLatitude") ?: error("No origin latitude")
+        val lon0 = number("CentralMeridian") ?: error("No central meridian")
+        val falseEasting = number("FalseEasting") ?: 0.0
+        val falseNorthing = number("FalseNorthing") ?: 0.0
+        if (text(pdf, projection["Units"])?.uppercase() != "M") error("Unsupported units")
+        val datum = text(pdf, projection["Datum"])?.uppercase().orEmpty()
+        val nad27 = datum.startsWith("NAS")
+        val ellipsoid = when {
+            nad27 -> Ellipsoid.CLARKE_1866
+            datum.startsWith("WGE") || datum.startsWith("NAR") -> Ellipsoid.WGS84 // WGS84, NAD83
+            else -> error("Unsupported datum $datum")
+        }
+        return { x, y ->
+            val p = AmericanPolyconic.toLatLon(x - falseEasting, y - falseNorthing, lat0, lon0, ellipsoid)
+            if (nad27) Nad27.toWgs84(p) else p
+        }
     }
 
     private fun text(pdf: PdfFile, obj: Any?): String? = when (val o = pdf.resolve(obj)) {
