@@ -1,0 +1,71 @@
+{
+ "id": "247d26938f23472cbcaeac3aabf212f5",
+ "owner": "dasbury_storymaps",
+ "ownerId": "ce82c19cd6b172913ec2319b61183815",
+ "orgId": "nzS0F0zdNLvs7nc8",
+ "created": 1796526701000,
+ "isOrgItem": true,
+ "modified": 1796535257000,
+ "guid": null,
+ "name": null,
+ "title": "A walk around the block — track",
+ "type": "Web Map",
+ "typeKeywords": [
+  "ArcGIS API for JavaScript",
+  "ArcGIS Online",
+  "Explorer Web Map",
+  "Map",
+  "Online Map",
+  "Web Map"
+ ],
+ "description": "",
+ "tags": [
+  "map-tour-mobile"
+ ],
+ "snippet": "Track for a Map Tour built by map-tour-mobile",
+ "thumbnail": "thumbnail/ago_downloaded.png",
+ "documentation": null,
+ "extent": [
+  [
+   -122.19918592774548,
+   37.777643327160575
+  ],
+  [
+   -122.19096763932455,
+   37.783231441729825
+  ]
+ ],
+ "categories": [],
+ "spatialReference": "",
+ "accessInformation": "",
+ "classification": null,
+ "licenseInfo": "",
+ "culture": "english",
+ "properties": null,
+ "advancedSettings": null,
+ "url": "",
+ "proxyFilter": null,
+ "access": "public",
+ "size": 9839859,
+ "subInfo": 0,
+ "appCategories": [],
+ "industries": [],
+ "languages": [],
+ "largeThumbnail": null,
+ "banner": null,
+ "screenshots": [],
+ "listed": false,
+ "ownerFolder": null,
+ "protected": false,
+ "commentsEnabled": true,
+ "numComments": 0,
+ "numRatings": 0,
+ "avgRating": 0,
+ "numViews": 9,
+ "itemControl": "admin",
+ "scoreCompleteness": 46,
+ "groupDesignations": null,
+ "apiToken1ExpirationDate": -1,
+ "apiToken2ExpirationDate": -1,
+ "lastViewed": 1796533200000
+}
