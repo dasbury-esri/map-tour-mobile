@@ -7,7 +7,7 @@ confidential: false
 state: active
 health: green
 priority: 0
-next_action: "Owner: trigger a build, then Download trip… again and publish: is the map picture sharp enough now? Confirm where Trim is in docs/using-pathcast.md. Then: rename trip from header, AI alt text, open exporters."
+next_action: "Owner: rerun the build (run 47622860988 failed resolving the Kotlin plugin, likely transient); then Download trip… on a walk and publish: is the map picture sharp now? Confirm where Trim is in docs/using-pathcast.md. Then: rename trip from header, AI alt text, open exporters."
 updated: 2026-12-03
 extra:
   agents: [copilot-enterprise, claude]

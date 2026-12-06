@@ -641,7 +641,7 @@ class MapImageLayer(unittest.TestCase):
                 (d / "m.wld").write_text("0.0000231360\n0\n0\n-0.0000183150\n-117.1730\n32.7120\n")
                 with mock.patch.dict("os.environ", {"ARCGIS_TOKEN": "T"}):
                     rc = cli.main(["maptour", str(d / "t.gpx"), "--map-image", str(jpg), "--out", str(d / "build"),
-                                   "--publish", "--portal", portal])
+                                   "--publish", "--portal", portal, "--web-map-only"])
                 self.assertEqual(rc, 0)
                 self.assertFalse((d / "build" / "draft.json").exists())
                 wm = json.loads((d / "build" / "webmap.json").read_text())
@@ -656,13 +656,13 @@ class MapImageLayer(unittest.TestCase):
             srv.shutdown()
             srv.server_close()
 
-    def test_empty_tour_makes_a_story_with_no_places_over_the_track(self):
+    def test_no_places_makes_a_story_with_an_empty_tour_over_the_track(self):
         import re as _re
         no_places = _re.sub(r"<wpt .*?</wpt>\n", "", GTM_GPX, flags=_re.S)
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
             (d / "t.gpx").write_text(no_places)
-            self.assertEqual(cli.main(["maptour", str(d / "t.gpx"), "--out", str(d / "b"), "--empty-tour"]), 0)
+            self.assertEqual(cli.main(["maptour", str(d / "t.gpx"), "--out", str(d / "b")]), 0)
             draft = json.loads((d / "b" / "draft.json").read_text())
             tour = next(n for n in draft["nodes"].values() if n["type"] == "tour")
             self.assertEqual(tour["data"]["places"], [])
@@ -670,8 +670,8 @@ class MapImageLayer(unittest.TestCase):
             self.assertEqual(tour_map["data"]["geometries"], {})
             self.assertEqual(tour_map["data"]["basemap"]["type"], "resource")  # the track's web map is the basemap
             self.assertTrue((d / "b" / "webmap.json").exists())
-            # Without the flag it is still the web map alone.
-            self.assertEqual(cli.main(["maptour", str(d / "t.gpx"), "--out", str(d / "b2")]), 0)
+            # --web-map-only gives the web map alone.
+            self.assertEqual(cli.main(["maptour", str(d / "t.gpx"), "--out", str(d / "b2"), "--web-map-only"]), 0)
             self.assertFalse((d / "b2" / "draft.json").exists())
 
     def test_upload_goes_to_the_web_maps_media_folder(self):

@@ -107,7 +107,8 @@ def build_story(trip: Trip, *, title: str | None = None, byline: str = "",
     `publish` replaces with the real item id.
 
     `allow_empty_tour` builds a tour with no places (a track to add photos to later in the builder).
-    UNVERIFIED: whether the builder opens such a tour; every captured fixture has places.
+    Checked by the owner 2026-12-05: the builder opens a tour with no places (story
+    d4576842c83a4c2bbd3c6a0bb8102057) and lets them add one.
     """
     ids = IdFactory(seed)
     warnings: list[str] = []

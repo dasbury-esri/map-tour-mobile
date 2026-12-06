@@ -37,4 +37,5 @@ Written from the owner's field tests; if a screen has moved, fix it here.
     at about 9 m a pixel on a map 30 km wide, which is soft.
   - Left out, with a message, for a map on an older datum or if the PDF can't be drawn.
 - Publish with the publisher: `python3 publisher/run.py maptour <the .trip.zip> --out <new folder> --publish`
-  (see `publisher/README.md`). With no places, only the web map is made.
+  (see `publisher/README.md`). With no places, the story's Map Tour is empty over your track and map
+  picture, and you add places or geotagged photos in the builder; `--web-map-only` makes just the web map.
