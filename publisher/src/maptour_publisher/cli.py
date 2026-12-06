@@ -14,6 +14,7 @@ import argparse
 import getpass
 import json
 import os
+import re
 import shutil
 import sys
 from datetime import datetime, timedelta, timezone, tzinfo
@@ -185,6 +186,73 @@ def _client(args) -> ArcGISClient:
     return client
 
 
+SAFE_RESOURCE = re.compile(r"^[\w][\w .()+-]*(/[\w][\w .()+-]*)*$")
+
+
+def cmd_fetch(args) -> int:
+    """Save an item's properties, JSON data and resources, to study how ArcGIS stores something
+    the owner made by hand in the builder or Map Viewer (the way the Map Tour fixtures were made)."""
+    out: Path = args.out
+    if out.exists() and any(out.iterdir()):
+        print(f"error: {out} exists and is not empty. Use a new folder.", file=sys.stderr)
+        return 2
+    out.mkdir(parents=True, exist_ok=True)
+    try:
+        client = _client(args)
+        info = client.item_info(args.item)
+        (out / "item.json").write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
+        try:
+            data = client.item_data(args.item)
+        except ArcGISError as e:
+            data = None
+            print(f"note: no data: {e}")
+        if data is not None:
+            try:
+                (out / "data.json").write_text(json.dumps(json.loads(data), ensure_ascii=False, indent=1), encoding="utf-8")
+            except ValueError:
+                (out / "data.bin").write_bytes(data)
+        names = client.item_resource_names(args.item)
+        for name in names:
+            if not SAFE_RESOURCE.match(name) or ".." in name.split("/"):
+                print(f"warning: skipped resource with an unusual name: {name!r}", file=sys.stderr)
+                continue
+            target = out / "resources" / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(client.item_resource(args.item, name))
+    except ArcGISError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    print(f"Saved item {args.item} ('{info.get('title')}', {info.get('type')}) to {out}: "
+          f"{'data, ' if data is not None else ''}{len(names)} resource(s).")
+    return 0
+
+
+# portal privilege -> what it allows, for `whoami`
+PRIVILEGES = [
+    ("portal:user:createItem", "create content (web maps, StoryMaps)"),
+    ("portal:publisher:publishFeatures", "publish hosted feature layers (editable layers)"),
+    ("portal:publisher:publishTiles", "publish hosted tile layers"),
+]
+
+
+def cmd_whoami(args) -> int:
+    try:
+        client = _client(args)
+        info = client.user_info()
+    except ArcGISError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    print(f"Signed in as {info.get('username')} at {client.portal}")
+    print(f"  role: {info.get('role') or 'unknown'}   user type: {info.get('userTypeId') or info.get('userType') or 'unknown'}")
+    privs = info.get("privileges")
+    if not isinstance(privs, list):
+        print("  privileges: the portal did not list them, so this can't say what the account may do")
+        return 0
+    for key, label in PRIVILEGES:
+        print(f"  {'yes' if key in privs else 'NO '}  {label}   [{key}]")
+    return 0
+
+
 def cmd_signout(args) -> int:
     removed = credentials.forget(None if args.all else args.portal)
     print("Forgot the saved sign-in." if removed else "No saved sign-in to forget.")
@@ -302,6 +370,25 @@ def main(argv: list[str] | None = None) -> int:
                          "(or set ARCGIS_PASSWORD_COMMAND)")
     sp.set_defaults(func=cmd_maptour)
 
+    def signin_options(sp):
+        sp.add_argument("--portal", default=DEFAULT_PORTAL, help=f"portal URL (default {DEFAULT_PORTAL})")
+        sp.add_argument("--username", help="ArcGIS username (ignored when ARCGIS_TOKEN is set)")
+        sp.add_argument("--remember-hours", type=float, default=24, metavar="HOURS",
+                        help="keep the sign-in token this long (default 24; 0 = do not save anything)")
+        sp.add_argument("--password-command", metavar="CMD",
+                        help="command that prints the password, instead of a prompt "
+                             "(or set ARCGIS_PASSWORD_COMMAND)")
+
+    sp = sub.add_parser("fetch", help="save an item's properties, JSON and resources to a new folder")
+    sp.add_argument("item", help="32-character item id")
+    sp.add_argument("--out", type=Path, required=True, help="new, empty folder")
+    signin_options(sp)
+    sp.set_defaults(func=cmd_fetch)
+
+    sp = sub.add_parser("whoami", help="show who is signed in and which publishing privileges they have")
+    signin_options(sp)
+    sp.set_defaults(func=cmd_whoami)
+
     sp = sub.add_parser("signout", help="forget the saved sign-in")
     sp.add_argument("--portal", default=DEFAULT_PORTAL, help=f"portal URL (default {DEFAULT_PORTAL})")
     sp.add_argument("--all", action="store_true", help="forget the sign-ins for every portal")
@@ -310,6 +397,8 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
     if args.cmd in ("maptour", "trip") and args.webmap and len(args.webmap) != 32:
         p.error("--webmap must be a 32-character item id")
+    if args.cmd == "fetch" and not re.fullmatch(r"[0-9a-f]{32}", args.item):
+        p.error("item must be a 32-character item id")
     try:
         return args.func(args)
     except (ValueError, OSError) as e:

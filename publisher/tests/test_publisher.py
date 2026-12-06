@@ -467,7 +467,21 @@ class FakeArcGIS(BaseHTTPRequestHandler):
         q = urllib.parse.parse_qs(u.query)
         self.calls.append(("GET", u.path, {k: v[0] for k, v in q.items()}))
         if u.path.endswith("/community/self"):
-            self._reply({"username": "tester"} if q.get("token") == ["T"] else {"error": {"code": 498}})
+            self._reply({"username": "tester", "role": "org_publisher", "userTypeId": "creatorUT",
+                         "privileges": ["portal:user:createItem", "portal:publisher:publishFeatures"]}
+                        if q.get("token") == ["T"] else {"error": {"code": 498}})
+        elif u.path.endswith("/content/items/" + "a" * 32):
+            self._reply({"id": "a" * 32, "title": "Hand-made", "type": "Web Map"})
+        elif u.path.endswith("/content/items/" + "a" * 32 + "/data"):
+            self._reply({"operationalLayers": [{"layerType": "MediaLayer"}]})
+        elif u.path.endswith("/content/items/" + "a" * 32 + "/resources"):
+            self._reply({"resources": [{"resource": "images/map.png"}, {"resource": "../evil.txt"}]})
+        elif u.path.endswith("/resources/images/map.png") or u.path.endswith("/resources/images%2Fmap.png"):
+            body = b"\x89PNG-bytes"
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
         else:
             self._reply({"error": {"code": 400, "message": "unexpected"}})
 
@@ -497,6 +511,49 @@ class FakeArcGIS(BaseHTTPRequestHandler):
             self._reply({"success": True})
         else:
             self._reply({"error": {"code": 400, "message": "unexpected"}})
+
+
+class FetchAndWhoami(unittest.TestCase):
+    def setUp(self):
+        FakeArcGIS.calls = []
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), FakeArcGIS)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.portal = f"http://127.0.0.1:{self.srv.server_address[1]}"
+
+    def tearDown(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+
+    def test_whoami_lists_privileges(self):
+        import contextlib
+        import io
+        buf = io.StringIO()
+        with mock.patch.dict("os.environ", {"ARCGIS_TOKEN": "T"}), contextlib.redirect_stdout(buf):
+            rc = cli.main(["whoami", "--portal", self.portal])
+        out = buf.getvalue()
+        self.assertEqual(rc, 0)
+        self.assertIn("yes  publish hosted feature layers", out)
+        self.assertIn("NO   publish hosted tile layers", out)
+
+    def test_fetch_saves_item_data_and_safe_resources(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "item"
+            with mock.patch.dict("os.environ", {"ARCGIS_TOKEN": "T"}):
+                rc = cli.main(["fetch", "a" * 32, "--out", str(out), "--portal", self.portal])
+            self.assertEqual(rc, 0)
+            self.assertEqual(json.loads((out / "item.json").read_text())["title"], "Hand-made")
+            self.assertEqual(json.loads((out / "data.json").read_text())["operationalLayers"][0]["layerType"], "MediaLayer")
+            self.assertEqual((out / "resources" / "images" / "map.png").read_bytes(), b"\x89PNG-bytes")
+            self.assertFalse((Path(d) / "evil.txt").exists())
+            self.assertFalse((out / "resources" / "evil.txt").exists())
+
+    def test_fetch_refuses_a_bad_id_and_a_used_folder(self):
+        with self.assertRaises(SystemExit):
+            cli.main(["fetch", "nope", "--out", "/tmp/never-made"])
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "x").write_text("x")
+            with mock.patch.dict("os.environ", {"ARCGIS_TOKEN": "T"}):
+                self.assertEqual(cli.main(["fetch", "a" * 32, "--out", d, "--portal", self.portal]), 2)
 
 
 class PublishAgainstFakeServer(unittest.TestCase):

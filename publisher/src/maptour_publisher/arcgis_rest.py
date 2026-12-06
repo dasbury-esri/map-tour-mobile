@@ -90,6 +90,41 @@ class ArcGISClient:
         self.add_resource(item_id, file_name, Path(path).read_bytes())
 
     # --- plumbing --------------------------------------------------------------
+    # --- reading ---------------------------------------------------------------
+    def user_info(self) -> dict:
+        return self._call("community/self", {}, method="GET")
+
+    def item_info(self, item_id: str) -> dict:
+        return self._call(f"content/items/{item_id}", {}, method="GET")
+
+    def item_data(self, item_id: str) -> bytes:
+        return self._get_bytes(f"content/items/{item_id}/data")
+
+    def item_resource_names(self, item_id: str) -> list[str]:
+        res = self._call(f"content/items/{item_id}/resources", {"num": "1000"}, method="GET")
+        return [r["resource"] for r in res.get("resources", []) if r.get("resource")]
+
+    def item_resource(self, item_id: str, name: str) -> bytes:
+        return self._get_bytes(f"content/items/{item_id}/resources/{urllib.parse.quote(name)}")
+
+    def _get_bytes(self, path: str) -> bytes:
+        url = f"{self.rest}/{path}?" + urllib.parse.urlencode({"token": self.token})
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Referer": self.referer})
+        try:
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                raw = resp.read()
+        except urllib.error.HTTPError as e:
+            raise ArcGISError(f"HTTP {e.code} from {self.rest}/{path}") from e
+        except urllib.error.URLError as e:
+            raise ArcGISError(f"cannot reach {self.rest}/{path}: {e.reason}") from e
+        if raw[:10].lstrip().startswith(b'{"error"'):
+            try:
+                err = json.loads(raw)["error"]
+            except (ValueError, KeyError):
+                err = {}
+            raise ArcGISError(f"{err.get('message', 'error')} (code {err.get('code')})")
+        return raw
+
     def _call(self, path: str, body: dict, method: str = "POST") -> dict:
         body = dict(body, f="json", token=self.token)
         return _request(f"{self.rest}/{path}", body, referer=self.referer, method=method)
