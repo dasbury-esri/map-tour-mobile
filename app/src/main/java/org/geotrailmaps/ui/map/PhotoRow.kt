@@ -34,6 +34,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -66,7 +67,13 @@ import java.io.File
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PhotoRow(photos: List<PointPhoto>, onChange: (List<PointPhoto>) -> Unit) {
+fun PhotoRow(
+    photos: List<PointPhoto>,
+    /** Open the camera as soon as the row is shown (a point just made with + > Photo). */
+    startCamera: Boolean = false,
+    onCameraStarted: () -> Unit = {},
+    onChange: (List<PointPhoto>) -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // The callbacks below run after the camera or picker returns: use the photos as they are then.
@@ -110,6 +117,24 @@ fun PhotoRow(photos: List<PointPhoto>, onChange: (List<PointPhoto>) -> Unit) {
         }
     }
 
+    fun takePhoto() {
+        val file = PhotoStore.newCameraFile(context)
+        cameraFile = file.path
+        try {
+            camera.launch(PhotoStore.uriFor(context, file))
+        } catch (e: ActivityNotFoundException) {
+            cameraFile = null
+            file.delete()
+            Toast.makeText(context, "No camera app found.", Toast.LENGTH_LONG).show()
+        }
+    }
+    LaunchedEffect(startCamera) {
+        if (startCamera) {
+            onCameraStarted()
+            if (room > 0) takePhoto()
+        }
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Photos (${photos.size} of ${PointPhoto.MAX_PER_POINT})", style = MaterialTheme.typography.bodyMedium)
         if (photos.isNotEmpty()) {
@@ -120,17 +145,7 @@ fun PhotoRow(photos: List<PointPhoto>, onChange: (List<PointPhoto>) -> Unit) {
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(enabled = room > 0, onClick = {
-                val file = PhotoStore.newCameraFile(context)
-                cameraFile = file.path
-                try {
-                    camera.launch(PhotoStore.uriFor(context, file))
-                } catch (e: ActivityNotFoundException) {
-                    cameraFile = null
-                    file.delete()
-                    Toast.makeText(context, "No camera app found.", Toast.LENGTH_LONG).show()
-                }
-            }) {
+            OutlinedButton(enabled = room > 0, onClick = ::takePhoto) {
                 Icon(Icons.Filled.PhotoCamera, null, Modifier.size(18.dp))
                 Spacer(Modifier.size(6.dp))
                 Text("Take photo")

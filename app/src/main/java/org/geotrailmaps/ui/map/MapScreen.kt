@@ -96,6 +96,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -393,6 +394,8 @@ private fun MapContent(
     var showInfo by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
     var exportingTrip by remember { mutableStateOf(false) }
+    /** PathCast: a point just made with + > Photo, whose sheet opens the camera once. */
+    var cameraFor by remember { mutableStateOf<String?>(null) }
     val tilePaint = remember { android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG) }
     // System bars and cutouts, but not the keyboard: the map's controls must not jump when a
     // sheet's text field opens the keyboard.
@@ -496,19 +499,15 @@ private fun MapContent(
         if (from == null) beginHere() else continueTrack(from)
     }
 
-    fun addPoint(at: LatLon) {
-        if (!saveArea()) return
+    fun addPoint(at: LatLon): Feature? {
+        if (!saveArea()) return null
         val n = session.features.count { it.type == FeatureType.POINT } + 1
-        // Placed where you are (within the fix's accuracy, at least 10 m and at most 50 m so a
-        // poor fix doesn't claim taps well away from you): note how good the fix was.
-        // Elsewhere it says nothing about the point, so the notes start empty.
-        val accuracy = location?.accuracy?.takeIf { it > 0 && !stale }
-        val notes = if (accuracy != null && myLatLon != null && Geodesy.distance(myLatLon, at) <= accuracy.toDouble().coerceIn(10.0, 50.0)) {
-            "GPS accuracy ±${Formats.distance(accuracy.toDouble(), units)}"
-        } else ""
-        val f = Feature(type = FeatureType.POINT, name = "Point $n", notes = notes, points = listOf(at), color = MapStyle.pointColor.toArgb())
+        // PathCast: notes start empty. Upstream notes the GPS accuracy here, but a point's notes
+        // are its place's description in a Map Tour.
+        val f = Feature(type = FeatureType.POINT, name = "Point $n", notes = "", points = listOf(at), color = MapStyle.pointColor.toArgb())
         session.upsert(f)
         openEditor(f.id)
+        return f
     }
 
     fun closeTools() {
@@ -873,7 +872,7 @@ private fun MapContent(
             },
             onTap = { pos ->
                 if (searching) return@MapView closeSearch()
-                if (placing) return@MapView
+                if (placing || adding == AddMode.PHOTO) return@MapView
                 // A tap away from a long-pressed spot just lets it go.
                 if (pressed != null) return@MapView run { pressed = null }
                 if (proj == null) {
@@ -1140,6 +1139,15 @@ private fun MapContent(
                                 },
                                 onSave = { saveShape(mode == AddMode.AREA, tapPoints.toList()) },
                                 onClose = { closeTools() },
+                                here = myLatLon?.takeIf { !stale }?.let { me ->
+                                    Formats.coordinate(me, format) + (location?.accuracy?.takeIf { it > 0 }?.let { " ±" + Formats.distance(it.toDouble(), units) } ?: "")
+                                },
+                                onPhoto = {
+                                    myLatLon?.let { me ->
+                                        closeTools()
+                                        cameraFor = addPoint(me)?.id
+                                    }
+                                },
                             )
                         } else if (addingTrails) {
                             TrailPanel(
@@ -1212,7 +1220,8 @@ private fun MapContent(
                                     // Aim with the crosshair, starting at your position.
                                     startTool()
                                     if (geo != null && myLatLon != null) viewport.centerOn(geo.toPage(myLatLon))
-                                    adding = AddMode.POINT
+                                    // PathCast: photo points are the usual case.
+                                    adding = AddMode.PHOTO
                                 },
                                 onNavigate = {
                                     startTool()
@@ -1267,6 +1276,8 @@ private fun MapContent(
                 session.delete(f.id)
             },
             onDismiss = { editingId = null }, // stays highlighted until the next tap on the map
+            startCamera = cameraFor == f.id,
+            onCameraStarted = { cameraFor = null },
             track = trackSheetFor(
                 f, layer, recording,
                 // A track in a layer kept with this map isn't on any other.
@@ -1757,7 +1768,7 @@ private fun UnaddedTrailsDialog(count: Int, onKeepEditing: () -> Unit, onDiscard
     )
 }
 
-private enum class AddMode(val label: String) { POINT("Point"), LINE("Line"), AREA("Area") }
+private enum class AddMode(val label: String) { PHOTO("Photo"), POINT("Point"), LINE("Line"), AREA("Area") }
 
 /** The + tool: a point aimed with the crosshair, or a line or area tapped out on the map. */
 @Composable
@@ -1774,11 +1785,15 @@ private fun AddPanel(
     onPlace: () -> Unit,
     onSave: () -> Unit,
     onClose: () -> Unit,
+    /** PathCast: your position and its accuracy, for a photo point; null without a recent fix. */
+    here: String? = null,
+    /** PathCast: a point where you are, then the camera. */
+    onPhoto: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.SpaceBetween) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ModeChips(AddMode.entries, mode, { it.label }, onModeChange, Modifier.weight(1f))
-            if (mode != AddMode.POINT) IconButton(onClick = onUndo, enabled = points.isNotEmpty()) { Icon(Icons.AutoMirrored.Filled.Undo, "Remove last point") }
+            if (mode == AddMode.LINE || mode == AddMode.AREA) IconButton(onClick = onUndo, enabled = points.isNotEmpty()) { Icon(Icons.AutoMirrored.Filled.Undo, "Remove last point") }
             IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Cancel adding") }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1790,6 +1805,17 @@ private fun AddPanel(
                 }
                 Spacer(Modifier.width(8.dp))
                 Button(onClick = onPlace) { Text("Place marker") }
+            } else if (mode == AddMode.PHOTO) {
+                Column(Modifier.weight(1f)) {
+                    Text("A point where you are, then the camera", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(here ?: "Waiting for GPS…", style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                Spacer(Modifier.width(8.dp))
+                Button(onClick = onPhoto, enabled = here != null) {
+                    Icon(Icons.Filled.PhotoCamera, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Take photo")
+                }
             } else {
                 val area = mode == AddMode.AREA
                 val (result, isHint) = when {

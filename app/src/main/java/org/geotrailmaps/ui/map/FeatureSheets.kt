@@ -341,6 +341,9 @@ fun FeatureEditSheet(
     onDismiss: () -> Unit,
     /** For tracks: their stats, controls and actions; null for anything else. */
     track: TrackSheet? = null,
+    /** PathCast: open the camera once, for a point just made with + > Photo. */
+    startCamera: Boolean = false,
+    onCameraStarted: () -> Unit = {},
 ) {
     val recentIcons by settings.recentIcons.collectAsState()
     val nameCounts by settings.nameCounts.collectAsState()
@@ -354,6 +357,8 @@ fun FeatureEditSheet(
     var icon by remember(feature.id) { mutableStateOf(feature.icon) }
     var opacity by remember(feature.id) { mutableFloatStateOf(feature.lineOpacity) }
     var photos by remember(feature.id) { mutableStateOf(feature.photos) }
+    // PathCast: a point's marker style matters only on this map, not in a tour, so it starts folded away.
+    var showStyle by remember(feature.id) { mutableStateOf(feature.type != FeatureType.POINT) }
 
     fun close() {
         // Untouched, the stored name stays as it is (not trimmed, so not counted as a rename).
@@ -420,13 +425,15 @@ fun FeatureEditSheet(
                 Text("In layer \"$layerName\"", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             NameField(name, defaultName, if (feature.type == FeatureType.POINT) nameCounts else emptyMap()) { name = it }
-            OutlinedTextField(notes, { notes = it }, label = { Text("Notes") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+            // PathCast: a point's name and notes are its place's title and description in a tour.
+            OutlinedTextField(notes, { notes = it }, label = { Text(if (feature.type == FeatureType.POINT) "Description" else "Notes") }, minLines = 2, modifier = Modifier.fillMaxWidth())
             if (feature.type == FeatureType.POINT) TimeRow(time) { time = it }
             // PathCast: photos for the point's place in a Map Tour.
-            if (feature.type == FeatureType.POINT) key(feature.id) { PhotoRow(photos) { photos = it } }
+            if (feature.type == FeatureType.POINT) key(feature.id) { PhotoRow(photos, startCamera, onCameraStarted) { photos = it } }
+            if (!showStyle) TextButton(onClick = { showStyle = true }) { Text("Marker style (this map only)…") }
             // Keyed so a different point gets its own row state, like the fields above.
-            if (feature.type == FeatureType.POINT) key(feature.id) { IconRow(icon, recentIcons) { icon = it } }
-            Row(Modifier.fillMaxWidth()) {
+            if (showStyle && feature.type == FeatureType.POINT) key(feature.id) { IconRow(icon, recentIcons) { icon = it } }
+            if (showStyle) Row(Modifier.fillMaxWidth()) {
                 for ((colorName, c) in MapStyle.featureColors) {
                     val argb = c.toArgb()
                     val selected = argb == color

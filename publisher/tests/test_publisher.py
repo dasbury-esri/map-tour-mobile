@@ -741,6 +741,25 @@ class TimeWindow(unittest.TestCase):
                          datetime(2026, 12, 6, 7, 59, 59, 999999, tzinfo=timezone.utc))
 
 
+class GpsAccuracyNote(unittest.TestCase):
+    """The app's automatic "GPS accuracy ±2 m" notes don't become a place's description."""
+
+    def test_dropped_on_load(self):
+        from maptour_publisher.bundle import load_bundle
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "manifest.json").write_text(json.dumps({"format": "trip-bundle", "version": 1, "title": "t"}))
+            feats = [{"type": "Feature", "geometry": {"type": "Point", "coordinates": [0, 0]},
+                      "properties": {"kind": "place", "id": f"00000000-0000-4000-8000-00000000000{i}",
+                                     "title": t, "description": desc}}
+                     for i, (t, desc) in enumerate([("a", "GPS accuracy ±2 m"), ("b", "GPS accuracy ±12 ft"),
+                                                    ("c", "Bridge. GPS accuracy ±2 m")])]
+            (d / "trip.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": feats}))
+            b = load_bundle(d)
+            self.assertEqual([p.description for p in b.trip.places], ["", "", "Bridge. GPS accuracy ±2 m"])
+            self.assertEqual(len(b.warnings), 2)
+
+
 class ClearLoadErrors(unittest.TestCase):
     """A missing file, a broken ZIP and a non-bundle folder each get their own message."""
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import atexit
 import json
+import re
 import shutil
 import tempfile
 import uuid
@@ -182,6 +183,9 @@ def _gpx(trip: Trip, title: str) -> str:
 
 # --- reading -----------------------------------------------------------------------
 
+GPS_ACCURACY_NOTE = re.compile(r"GPS accuracy ±[\d.,]+\s?(m|ft|yd|km|mi)")
+
+
 def load_bundle(path: Path) -> Bundle:
     path = Path(path)
     if path.is_dir():
@@ -214,6 +218,11 @@ def load_bundle(path: Path) -> Bundle:
     trip.title = str(manifest.get("title") or trip.title)
     warnings = []
     for pl in trip.places:
+        # Geo Trail Maps, and PathCast before 2026-12-05, put the fix's accuracy in a new point's
+        # notes, which would become the place's description in the tour.
+        if GPS_ACCURACY_NOTE.fullmatch(pl.description.strip()):
+            warnings.append(f"'{pl.title}': description {pl.description.strip()!r} is the app's GPS note; left out")
+            pl.description = ""
         kept = []
         for ph in pl.photos:
             try:
