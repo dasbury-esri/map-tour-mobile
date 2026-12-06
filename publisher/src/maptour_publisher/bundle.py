@@ -21,6 +21,7 @@ from pathlib import Path, PurePosixPath
 from xml.sax.saxutils import escape
 
 from . import __version__
+from .mapimage import MapImage, MapImageError, check as check_map_image, image_size
 from .trip import Place, TrackLine, Trip, _inside, _parse_time
 
 FORMAT = "trip-bundle"
@@ -40,6 +41,7 @@ class Bundle:
     root: Path
     warnings: list[str]
     map_pdf: Path | None = None  # the field map's PDF, as imported in the app (manifest map.pdf)
+    map_image: MapImage | None = None  # the field map as a JPEG/PNG with its corners (manifest map.image)
 
 
 def _iso(t: datetime | None) -> str | None:
@@ -67,7 +69,7 @@ def is_bundle(path: Path) -> bool:
 
 def write_bundle(trip: Trip, out: Path, *, title: str | None = None, webmap_item_id: str | None = None,
                  map_info: dict | None = None, map_pdf: Path | None = None,
-                 creator: str = "maptour-publisher") -> list[str]:
+                 map_image: MapImage | None = None, creator: str = "maptour-publisher") -> list[str]:
     """Write `trip` as a bundle: a folder, or a ZIP when `out` ends in .zip. Returns warnings."""
     out = Path(out)
     as_zip = out.name.lower().endswith(".zip")
@@ -132,7 +134,13 @@ def write_bundle(trip: Trip, out: Path, *, title: str | None = None, webmap_item
         manifest = {"format": FORMAT, "version": VERSION, "title": title or trip.title,
                     "created": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
                     "creator": {"name": creator, "version": __version__}}
-        map_info = {k: v for k, v in (map_info or {}).items() if k != "pdf"}
+        map_info = {k: v for k, v in (map_info or {}).items() if k not in ("pdf", "image")}
+        if map_image is not None:
+            check_map_image(map_image)
+            name = "map" + (".png" if map_image.mime == "image/png" else ".jpg")
+            shutil.copy2(map_image.path, stage / name)
+            map_info["image"] = {"path": name, "width": map_image.width, "height": map_image.height,
+                                 "corners": {k: list(getattr(map_image, k)) for k in ("nw", "ne", "se", "sw")}}
         if map_pdf is not None:
             if Path(map_pdf).is_file():
                 shutil.copy2(map_pdf, stage / "map.pdf")
@@ -253,4 +261,26 @@ def load_bundle(path: Path) -> Bundle:
             map_pdf = candidate
         else:
             warnings.append(f"the manifest lists a map PDF, {declared}, but it is missing")
-    return Bundle(manifest=manifest, trip=trip, root=root, warnings=warnings, map_pdf=map_pdf)
+    map_image = None
+    declared_image = (manifest.get("map") or {}).get("image")
+    if declared_image:
+        try:
+            p = (root / declared_image["path"]).resolve()
+            if not p.is_relative_to(root.resolve()):
+                raise BundleError(f"map image path {declared_image['path']!r} escapes the bundle")
+            if not p.is_file():
+                raise MapImageError(f"{declared_image['path']} is listed but missing")
+            c = declared_image["corners"]
+            w, h = image_size(p)
+            if (declared_image.get("width"), declared_image.get("height")) != (w, h):
+                raise MapImageError(f"the manifest says {declared_image.get('width')}x{declared_image.get('height')} "
+                                    f"but the image is {w}x{h}")
+            map_image = MapImage(p, w, h, *(tuple(float(v) for v in c[k]) for k in ("nw", "ne", "se", "sw")))
+            check_map_image(map_image)
+        except (KeyError, TypeError, IndexError, ValueError) as e:
+            if isinstance(e, BundleError):
+                raise
+            warnings.append(f"the map image in the manifest can't be used: {e}")
+            map_image = None
+    return Bundle(manifest=manifest, trip=trip, root=root, warnings=warnings, map_pdf=map_pdf,
+                  map_image=map_image)

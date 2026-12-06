@@ -20,12 +20,39 @@
       "properties": {
         "name": {"type": "string"},
         "pdf": {"type": "string", "pattern": "^[A-Za-z0-9._-]+\\.pdf$", "description": "Path of the field map's PDF inside the bundle (map.pdf), as imported."},
-        "bounds": {"$ref": "#/$defs/bounds"}
+        "bounds": {"$ref": "#/$defs/bounds"},
+        "image": {
+          "type": "object",
+          "description": "The field map as a JPEG or PNG with the longitude/latitude of its four corners (WGS84 or NAD83), for a web map media layer.",
+          "required": ["path", "width", "height", "corners"],
+          "properties": {
+            "path": {"type": "string", "pattern": "^[A-Za-z0-9._-]+\\.(jpg|jpeg|png)$"},
+            "width": {"type": "integer", "minimum": 1},
+            "height": {"type": "integer", "minimum": 1},
+            "corners": {
+              "type": "object",
+              "required": ["nw", "ne", "se", "sw"],
+              "properties": {
+                "nw": {"$ref": "#/$defs/lonlat"}, "ne": {"$ref": "#/$defs/lonlat"},
+                "se": {"$ref": "#/$defs/lonlat"}, "sw": {"$ref": "#/$defs/lonlat"}
+              }
+            }
+          }
+        }
       }
     },
     "webmap_item_id": {"type": "string", "pattern": "^[0-9a-f]{32}$"}
   },
   "$defs": {
+    "lonlat": {
+      "type": "array",
+      "prefixItems": [
+        {"type": "number", "minimum": -180, "maximum": 180},
+        {"type": "number", "minimum": -90, "maximum": 90}
+      ],
+      "items": false,
+      "minItems": 2
+    },
     "time": {
       "type": "string",
       "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"

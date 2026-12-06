@@ -78,10 +78,14 @@ class ArcGISClient:
             raise ArcGISError(f"addItem failed: {res}")
         return res["id"]
 
-    def add_resource(self, item_id: str, file_name: str, content: bytes, content_type: str | None = None) -> None:
+    def add_resource(self, item_id: str, file_name: str, content: bytes, content_type: str | None = None,
+                     prefix: str | None = None) -> None:
+        """Add a resource; `prefix` is a folder in the item's resources (Map Viewer keeps media in "media")."""
         url = f"{self.rest}/content/users/{urllib.parse.quote(self.username)}/items/{item_id}/addResources"
         ctype = content_type or mimetypes.guess_type(file_name)[0] or "application/octet-stream"
         fields = {"f": "json", "token": self.token, "fileName": file_name}
+        if prefix:
+            fields["resourcesPrefix"] = prefix
         res = _request(url, fields, referer=self.referer, files={"file": (file_name, content, ctype)})
         if not res.get("success"):
             raise ArcGISError(f"addResources failed for {file_name}: {res}")

@@ -19,6 +19,7 @@ trip.geojson         required  places and lines (RFC 7946 GeoJSON)
 photos/              optional  JPEG or PNG files referenced from trip.geojson
 track.gpx            optional  the same lines and places as GPX 1.1, for GPX-only tools
 map.pdf              optional  the field map's PDF (a GeoPDF), exactly as imported in the app
+map.jpg | map.png    optional  the field map as a picture, placed by the corners in manifest map.image
 ```
 
 - All paths inside the bundle are relative, use `/`, and stay inside the
@@ -47,7 +48,7 @@ map.pdf              optional  the field map's PDF (a GeoPDF), exactly as import
 | `title` | yes | Trip title. The default story title. |
 | `created` | yes | When the bundle was written, as an RFC 3339 time with an offset. |
 | `creator` | yes | The `name` and `version` of the app or tool that wrote the bundle. |
-| `map` | no | The field map used on the trip: `name` (for example the GeoPDF's file name) and `bounds` (`[west, south, east, north]` in degrees), and `pdf`, the path of the map's PDF inside the bundle (`map.pdf`; the file is then part of the bundle, and it is the file as imported, so its datum is the original's). Readers that don't use the map ignore it. |
+| `map` | no | The field map used on the trip: `name` (for example the GeoPDF's file name) and `bounds` (`[west, south, east, north]` in degrees), and `pdf`, the path of the map's PDF inside the bundle (`map.pdf`; the file is then part of the bundle, and it is the file as imported, so its datum is the original's). `image`, the field map as a picture for tools that can't read a PDF: `path` (`map.jpg` or `map.png`, in the bundle), `width` and `height` in pixels, and `corners` (`nw`, `ne`, `se`, `sw`, each `[longitude, latitude]` in WGS84 or NAD83, so a datum shift is already applied). The picture is a JPEG or PNG because that is all an ArcGIS web map media layer takes (ADR-003). Readers that don't use the map ignore it. |
 | `webmap_item_id` | no | The ArcGIS web map chosen before the trip (pre-trip). The publisher uses it as the tour basemap. |
 
 ## `trip.geojson`
@@ -129,7 +130,9 @@ same place.
   and photos:
   `python3 publisher/run.py trip walk.gpx --photos photos/ --out walk.trip.zip`.
   `--out` a folder name writes it unzipped, which is easier to edit.
-  `--webmap <item id>` records a pre-trip web map.
+  `--webmap <item id>` records a pre-trip web map. `--map-image map.jpg` adds
+  the field map picture (a world file beside it, in degrees, says where it is);
+  `maptour` then shows it under the track in the web map.
 - **Read a bundle:** `maptour` accepts a `.trip.zip` or an unzipped bundle
   folder. A `webmap_item_id` in the manifest becomes the tour basemap unless
   `--webmap` is given.

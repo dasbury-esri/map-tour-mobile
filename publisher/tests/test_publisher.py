@@ -27,6 +27,7 @@ from maptour_publisher.trip import (Place, Trip, TrackLine, add_photo_places, at
                                     load_trip_geojson, move_place, parse_window_time, position_at,
                                     trim_trip, write_trip_geojson)
 from maptour_publisher.geom import line_length_m, smooth_line  # noqa: E402
+from maptour_publisher import mapimage  # noqa: E402
 
 PACIFIC = timezone(timedelta(hours=-8))
 
@@ -511,6 +512,142 @@ class FakeArcGIS(BaseHTTPRequestHandler):
             self._reply({"success": True})
         else:
             self._reply({"error": {"code": 400, "message": "unexpected"}})
+
+
+class MapImageLayer(unittest.TestCase):
+    """The field map as a web map media layer, checked against the one Map Viewer saved."""
+
+    FIXTURE = FIXTURE_DIR.parent / "mapviewer-media-layer-2026-12-05" / "media-layer.json"
+
+    def test_fit_reproduces_map_viewers_coefficients(self):
+        layer = json.loads(self.FIXTURE.read_text())["layer"]
+        g = layer["georeference"]
+        src = [(p["x"], p["y"]) for p in g["controlPoints"]]
+        # Where Map Viewer's own numbers put those four handles (a rectangle on the map).
+        dst = [mapimage.apply_projective(g["coefficients"], x, y) for x, y in src]
+        self.assertAlmostEqual(dst[0][0], dst[1][0], places=3)  # left handles share an X
+        self.assertAlmostEqual(dst[1][1], dst[2][1], places=3)  # top handles share a Y
+        self.assertGreater(dst[1][1], dst[0][1])                # y grows down the image, north is up
+        fitted = mapimage.fit_projective(src, dst)
+        # Compare where the two transforms put points, not the raw numbers: the perspective terms
+        # (g, h, and the shear b) are so small that float rounding in the targets changes their
+        # last digits without moving anything by more than about a nanometre.
+        w, h = g["width"], g["height"]
+        for x, y in ((0, 0), (w, 0), (0, h), (w, h), (w / 2, h / 2), (1000, 6000)):
+            gx, gy = mapimage.apply_projective(fitted, x, y)
+            wx, wy = mapimage.apply_projective(g["coefficients"], x, y)
+            self.assertAlmostEqual(gx, wx, delta=1e-6)
+            self.assertAlmostEqual(gy, wy, delta=1e-6)
+
+    def test_layer_has_map_viewers_shape(self):
+        theirs = json.loads(self.FIXTURE.read_text())["layer"]
+        with tempfile.TemporaryDirectory() as d:
+            jpg = make_jpeg(Path(d) / "m.jpg")
+            w, h = mapimage.image_size(jpg)
+            img = mapimage.MapImage(jpg, w, h, nw=(-122.265, 37.881), ne=(-122.112, 37.881),
+                                    se=(-122.112, 37.734), sw=(-122.265, 37.734))
+            ours = mapimage.media_layer(img, "x.jpeg", "Field map")
+        self.assertEqual(set(ours) - {"visibility", "opacity"}, set(theirs))
+        self.assertEqual(ours["layerType"], "MediaLayer")
+        self.assertEqual(ours["mediaType"], "image")
+        self.assertEqual(ours["url"], "./resources/media/x.jpeg")
+        self.assertEqual(set(ours["georeference"]), set(theirs["georeference"]))
+        self.assertEqual(ours["georeference"]["spatialReference"], theirs["georeference"]["spatialReference"])
+        self.assertEqual(len(ours["georeference"]["coefficients"]), 8)
+        self.assertEqual([tuple(p) for p in map(dict.values, ours["georeference"]["controlPoints"])],
+                         [(0, h), (0, 0), (w, 0), (w, h)])
+
+    def test_corners_land_where_the_image_corners_are(self):
+        with tempfile.TemporaryDirectory() as d:
+            jpg = make_jpeg(Path(d) / "m.jpg")
+            w, h = mapimage.image_size(jpg)
+            img = mapimage.MapImage(jpg, w, h, nw=(-122.265, 37.881), ne=(-122.112, 37.879),
+                                    se=(-122.110, 37.734), sw=(-122.266, 37.733))  # a slightly skewed quad
+            c = mapimage.georeference(img)["coefficients"]
+        for (px, py), (lon, lat) in (((0, 0), img.nw), ((w, 0), img.ne), ((w, h), img.se), ((0, h), img.sw)):
+            x, y = mapimage.apply_projective(c, px, py)
+            ex, ey = mapimage.web_mercator(lon, lat)
+            self.assertAlmostEqual(x, ex, places=4)
+            self.assertAlmostEqual(y, ey, places=4)
+
+    def test_world_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            jpg = make_jpeg(d / "m.jpg")
+            w, h = mapimage.image_size(jpg)
+            (d / "m.wld").write_text("0.0000231360\n0\n0\n-0.0000183150\n-122.2648301798\n37.8813354811\n")
+            img = mapimage.from_world_file(jpg)
+            self.assertAlmostEqual(img.nw[0], -122.2648301798 - 0.0000231360 / 2, places=9)
+            self.assertAlmostEqual(img.nw[1], 37.8813354811 + 0.0000183150 / 2, places=9)
+            self.assertAlmostEqual(img.se[0], img.nw[0] + 0.0000231360 * w, places=9)
+            self.assertAlmostEqual(img.se[1], img.nw[1] - 0.0000183150 * h, places=9)
+            (d / "m.wld").write_text("2.032\n0\n0\n-2.032\n-6665.19\n4194130.6\n")
+            with self.assertRaises(mapimage.MapImageError) as cm:
+                mapimage.from_world_file(jpg)
+            self.assertIn("gdalwarp", str(cm.exception))
+            (d / "m.wld").unlink()
+            with self.assertRaises(mapimage.MapImageError):
+                mapimage.from_world_file(jpg)
+
+    def test_only_jpeg_and_png(self):
+        with tempfile.TemporaryDirectory() as d:
+            tif = Path(d) / "m.tif"
+            tif.write_bytes(b"II*\x00" + b"\x00" * 40)
+            with self.assertRaises(mapimage.MapImageError):
+                mapimage.image_size(tif)
+            png = Path(d) / "m.png"
+            import struct as _s
+            png.write_bytes(b"\x89PNG\r\n\x1a\n" + _s.pack(">I", 13) + b"IHDR" + _s.pack(">II", 640, 480) + b"\x08\x02\x00\x00\x00")
+            self.assertEqual(mapimage.image_size(png), (640, 480))
+
+    def test_in_a_bundle_and_in_the_tour_web_map(self):
+        from maptour_publisher.bundle import load_bundle, write_bundle
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "t.gpx").write_text(GTM_GPX)
+            jpg = make_jpeg(d / "m.jpg")
+            (d / "m.wld").write_text("0.0000231360\n0\n0\n-0.0000183150\n-117.1730\n32.7120\n")
+            self.assertEqual(cli.main(["trip", str(d / "t.gpx"), "--out", str(d / "b.trip.zip"),
+                                       "--map-image", str(jpg)]), 0)
+            b = load_bundle(d / "b.trip.zip")
+            self.assertEqual((b.map_image.width, b.map_image.height), mapimage.image_size(jpg))
+            self.assertEqual(b.manifest["map"]["image"]["path"], "map.jpg")
+            # And a tour built from the bundle shows it under the track.
+            self.assertEqual(cli.main(["maptour", str(d / "b.trip.zip"), "--out", str(d / "build")]), 0)
+            wm = json.loads((d / "build" / "webmap.json").read_text())
+            layers = wm["data"]["operationalLayers"]
+            self.assertEqual([l["layerType"] for l in layers], ["MediaLayer", "ArcGISFeatureLayer"])
+            name = layers[0]["url"].rsplit("/", 1)[1]
+            self.assertEqual((d / "build" / "webmap-media" / name).read_bytes(), jpg.read_bytes())
+            # --no-map-image leaves it out.
+            self.assertEqual(cli.main(["maptour", str(d / "b.trip.zip"), "--out", str(d / "build2"),
+                                       "--no-map-image"]), 0)
+            wm2 = json.loads((d / "build2" / "webmap.json").read_text())
+            self.assertEqual([l["layerType"] for l in wm2["data"]["operationalLayers"]], ["ArcGISFeatureLayer"])
+
+    def test_upload_goes_to_the_web_maps_media_folder(self):
+        FakeArcGIS.calls = []
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), FakeArcGIS)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        portal = f"http://127.0.0.1:{srv.server_address[1]}"
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                d = Path(d)
+                (d / "t.gpx").write_text(GTM_GPX)
+                jpg = make_jpeg(d / "m.jpg")
+                (d / "m.wld").write_text("0.0000231360\n0\n0\n-0.0000183150\n-117.1730\n32.7120\n")
+                with mock.patch.dict("os.environ", {"ARCGIS_TOKEN": "T"}):
+                    rc = cli.main(["maptour", str(d / "t.gpx"), "--map-image", str(jpg), "--out", str(d / "build"),
+                                   "--publish", "--portal", portal])
+                self.assertEqual(rc, 0)
+                adds = [c for c in FakeArcGIS.calls if c[1].endswith("/addResources")]
+                media = [c for c in adds if c[2].get("resourcesPrefix") == b"media"]
+                self.assertEqual(len(media), 1)
+                self.assertIn("/items/" + f"{1:032x}" + "/addResources", media[0][1])  # the first item: the web map
+                self.assertEqual(media[0][2]["file"], jpg.read_bytes())
+        finally:
+            srv.shutdown()
+            srv.server_close()
 
 
 class FetchAndWhoami(unittest.TestCase):

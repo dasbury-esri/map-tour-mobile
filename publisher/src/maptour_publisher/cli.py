@@ -24,6 +24,7 @@ from . import __version__, credentials
 from .arcgis_rest import DEFAULT_PORTAL, ArcGISClient, ArcGISError
 from .story import WEBMAP_ITEM_PLACEHOLDER, build_story
 from .bundle import BundleError, is_bundle, load_bundle, write_bundle
+from .mapimage import check as check_map_image, from_world_file
 from .trip import (add_photo_places, attach_photos_by_time, list_photos, load_trip, move_place,
                    parse_window_time, trim_trip, write_trip_geojson)
 
@@ -52,13 +53,20 @@ def _tz(value: str) -> tzinfo:
 def _load_and_match(args) -> tuple:
     args.bundle_manifest = {}
     args.bundle_map_pdf = None
+    args.map_image = None
     if args.trip.exists() and is_bundle(args.trip):
         b = load_bundle(args.trip)
         trip, args.bundle_manifest, args.bundle_map_pdf = b.trip, b.manifest, b.map_pdf
+        args.map_image = b.map_image
         for w in b.warnings:
             print(f"warning: {w}", file=sys.stderr)
     else:
         trip = load_trip(args.trip)
+    if args.map_image_file:
+        args.map_image = from_world_file(args.map_image_file)
+        check_map_image(args.map_image)
+        print(f"Using {args.map_image_file.name} ({args.map_image.width}x{args.map_image.height} px) as the field map, "
+              f"placed by its world file")
     if args.start or args.end:
         start = parse_window_time(trip, args.start, args.photo_tz, end=False) if args.start else None
         end = parse_window_time(trip, args.end, args.photo_tz, end=True) if args.end else None
@@ -99,7 +107,8 @@ def cmd_trip(args) -> int:
     try:
         warnings = write_bundle(trip, args.out, title=args.title,
                                 webmap_item_id=args.webmap or args.bundle_manifest.get("webmap_item_id"),
-                                map_info=args.bundle_manifest.get("map"), map_pdf=args.bundle_map_pdf)
+                                map_info=args.bundle_manifest.get("map"), map_pdf=args.bundle_map_pdf,
+                                map_image=args.map_image)
     except BundleError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
@@ -118,7 +127,8 @@ def cmd_maptour(args) -> int:
         args.webmap = webmap
     build = build_story(trip, title=args.title, byline=args.byline, webmap_item_id=webmap,
                         include_track_webmap=not args.no_track, smooth_m=args.smooth_track,
-                        place_scale=args.place_scale, photo_credit=args.photo_credit)
+                        place_scale=args.place_scale, photo_credit=args.photo_credit,
+                        map_image=None if args.no_map_image else args.map_image)
     out: Path = args.out
     if out.exists() and any(out.iterdir()):
         print(f"error: {out} exists and is not empty. Each run needs a new, empty --out folder "
@@ -127,6 +137,9 @@ def cmd_maptour(args) -> int:
     (out / "photos").mkdir(parents=True, exist_ok=True)
     for src, res_name in build.uploads:
         shutil.copy2(src, out / "photos" / res_name)
+    for src, res_name in build.webmap_media:
+        (out / "webmap-media").mkdir(exist_ok=True)
+        shutil.copy2(src, out / "webmap-media" / res_name)
     (out / "draft.json").write_text(json.dumps(build.draft, ensure_ascii=False, indent=1), encoding="utf-8")
     if build.webmap:
         (out / "webmap.json").write_text(json.dumps(build.webmap, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -276,6 +289,10 @@ def _publish(out: Path, title: str, args) -> int:
                 text=json.dumps(wm["data"]), extent=tuple(wm["extent_lonlat"]))
             created.append(("Web Map", wm_id, wm["title"]))
             print(f"Created web map {wm_id}")
+            media = sorted((out / "webmap-media").iterdir()) if (out / "webmap-media").is_dir() else []
+            for i, m in enumerate(media, 1):
+                client.add_resource(wm_id, m.name, m.read_bytes(), prefix="media")
+                print(f"  uploaded map image {i}/{len(media)}")
             draft_text = draft_text.replace(WEBMAP_ITEM_PLACEHOLDER, wm_id)
         story_id = client.add_item(
             title=title, item_type="StoryMap", type_keywords=STORY_DRAFT_KEYWORDS,
@@ -333,6 +350,9 @@ def main(argv: list[str] | None = None) -> int:
                              "YYYY-MM-DDTHH:MM (in --photo-tz)")
         sp.add_argument("--to", dest="end", metavar="TIME",
                         help="leave out places and track after this local time (same forms as --from)")
+        sp.add_argument("--map-image", dest="map_image_file", type=Path, metavar="FILE",
+                        help="a JPEG or PNG of the field map with a world file beside it (.wld/.jgw/.pgw, in "
+                             "degrees of longitude and latitude), shown under the track in the web map")
         sp.add_argument("--no-photo-places", action="store_true",
                         help="leave out photos that match no waypoint, instead of making each its own place")
 
@@ -360,6 +380,8 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--place-scale", type=int, default=10000, metavar="SCALE",
                     help="scale each place opens at, and the closest the opening view zooms in "
                          "(default 10000 = 1:10,000, the builder's own default)")
+    sp.add_argument("--no-map-image", action="store_true",
+                    help="leave the field map picture (from the bundle or --map-image) out of the web map")
     sp.add_argument("--publish", action="store_true", help="create the items in ArcGIS Online")
     sp.add_argument("--portal", default=DEFAULT_PORTAL, help=f"portal URL (default {DEFAULT_PORTAL})")
     sp.add_argument("--username", help="ArcGIS username (ignored when ARCGIS_TOKEN is set)")

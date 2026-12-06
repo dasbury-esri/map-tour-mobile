@@ -1,0 +1,46 @@
+{
+ "note": "The media layer Map Viewer saved when the owner added a JPEG to a web map on 2026-12-05 (placed by default, not georeferenced); image omitted. Fetched with `publisher fetch`.",
+ "layer": {
+  "id": "1a249d7a93d-layer-3",
+  "title": "CA_Oakland East_1947_24000_NAD83",
+  "layerType": "MediaLayer",
+  "georeference": {
+   "controlPoints": [
+    {
+     "x": 329.05,
+     "y": 7618.05
+    },
+    {
+     "x": 329.05,
+     "y": 400.95000000000005
+    },
+    {
+     "x": 6251.95,
+     "y": 400.95000000000005
+    },
+    {
+     "x": 6251.95,
+     "y": 7618.05
+    }
+   ],
+   "spatialReference": {
+    "latestWkid": 3857,
+    "wkid": 102100
+   },
+   "coefficients": [
+    0.05486530970714693,
+    9.931478590153067e-05,
+    -13602873.14812106,
+    -0.00011292401920459827,
+    -0.05456082320888865,
+    4548673.87847889,
+    -2.482577861617585e-11,
+    -7.30101786778038e-12
+   ],
+   "height": 8019,
+   "width": 6581
+  },
+  "url": "./resources/media/1e4b2244-9aa0-4dcd-b19d-7e1f965a099c.jpeg",
+  "mediaType": "image"
+ }
+}

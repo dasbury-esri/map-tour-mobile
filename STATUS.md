@@ -7,7 +7,7 @@ confidential: false
 state: active
 health: green
 priority: 0
-next_action: "Owner: run publisher fetch on web map 247d26938f23472cbcaeac3aabf212f5 (media layer) and share the folder; trigger a build to test TopoView import and Download trip with the map PDF; accept or revise ADR-003."
+next_action: "Owner: pull, then publish with --map-image (JPEG + world file) and check the field map sits under the track in Map Viewer; build and test TopoView import and Download trip with the map PDF. Then: the app writes map.image (render PDF to JPEG)."
 updated: 2026-12-03
 extra:
   agents: [copilot-enterprise, claude]

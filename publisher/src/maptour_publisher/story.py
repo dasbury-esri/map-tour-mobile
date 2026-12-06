@@ -26,6 +26,7 @@ from pathlib import Path
 
 from .exif import read_photo_info
 from .geom import smooth_line
+from .mapimage import MapImage, media_layer, resource_name
 from .trip import Trip
 
 MAX_PLACES = 100          # builder limit for a tour built from places
@@ -74,6 +75,8 @@ class StoryBuild:
     # (source photo path, resource file name) for every photo the draft references
     uploads: list[tuple[Path, str]] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    # (source file, resource file name) for web map resources, kept in the "media" folder
+    webmap_media: list[tuple[Path, str]] = field(default_factory=list)
 
 
 def _html_text(text: str) -> str:
@@ -94,7 +97,7 @@ def _paragraphs(description: str) -> list[str]:
 def build_story(trip: Trip, *, title: str | None = None, byline: str = "",
                 webmap_item_id: str | None = None, include_track_webmap: bool = True,
                 smooth_m: float = 0, place_scale: int = 10000, photo_credit: str = "",
-                seed: int | None = None) -> StoryBuild:
+                seed: int | None = None, map_image: MapImage | None = None) -> StoryBuild:
     """Return the draft story, the optional track web map and the photo uploads.
 
     `webmap_item_id` uses an existing web map as the tour basemap. Otherwise, if
@@ -184,10 +187,16 @@ def build_story(trip: Trip, *, title: str | None = None, byline: str = "",
 
     tour_map_data: dict = {"geometries": geometries, "mode": "2d", "defaultScale": place_scale}
     webmap = None
+    webmap_media: list[tuple[Path, str]] = []
     basemap_item = webmap_item_id
-    if not basemap_item and include_track_webmap and trip.lines:
+    if map_image is not None and webmap_item_id:
+        warnings.append("the map image is not used: an existing web map was given as the basemap")
+        map_image = None
+    if not basemap_item and include_track_webmap and (trip.lines or map_image is not None):
         webmap = build_track_webmap(trip, title=f"{title} — track", smooth_m=smooth_m,
-                                    min_scale=place_scale)
+                                    min_scale=place_scale, map_image=map_image)
+        if map_image is not None:
+            webmap_media.append((map_image.path, resource_name(map_image)))
         basemap_item = WEBMAP_ITEM_PLACEHOLDER
     elif trip.lines and not include_track_webmap and not webmap_item_id:
         warnings.append("the track is not shown: no web map was requested")
@@ -214,7 +223,8 @@ def build_story(trip: Trip, *, title: str | None = None, byline: str = "",
                       "children": [cover_id, nav_id, tour_id, credits_id]}
 
     draft = {"root": root_id, "nodes": nodes, "resources": resources}
-    return StoryBuild(draft=draft, webmap=webmap, uploads=uploads, warnings=warnings)
+    return StoryBuild(draft=draft, webmap=webmap, uploads=uploads, warnings=warnings,
+                      webmap_media=webmap_media)
 
 
 # --- track web map -----------------------------------------------------------
@@ -256,7 +266,7 @@ def initial_extent(trip: Trip, min_scale: int) -> dict:
 
 
 def build_track_webmap(trip: Trip, *, title: str, smooth_m: float = 0,
-                       min_scale: int = DEFAULT_PLACE_SCALE) -> dict:
+                       min_scale: int = DEFAULT_PLACE_SCALE, map_image: MapImage | None = None) -> dict:
     """A web map with a topographic basemap and the trip's lines as a feature collection.
 
     `smooth_m` > 0 smooths each drawn line (geom.smooth_line); places are not moved.
@@ -268,7 +278,7 @@ def build_track_webmap(trip: Trip, *, title: str, smooth_m: float = 0,
                                    for seg in ln.segments],
                          "spatialReference": {"wkid": 102100, "latestWkid": 3857}},
             "attributes": {"OBJECTID": oid, "name": ln.name}})
-    xmin, ymin, xmax, ymax = trip_extent(trip)
+    xmin, ymin, xmax, ymax = trip_extent(trip) if (trip.lines or trip.places) else (0, 0, 0, 0)
     sr = {"wkid": 102100, "latestWkid": 3857}
     # Shape follows feature collections saved by Map Viewer (2026.3, web map 2.38):
     # layerType on the operational layer; id + spatialReference in layerDefinition.
@@ -289,9 +299,11 @@ def build_track_webmap(trip: Trip, *, title: str, smooth_m: float = 0,
         "title": title,
         "extent_lonlat": [xmin, ymin, xmax, ymax],
         "data": {
-            "operationalLayers": [{"id": "track", "title": "Track", "layerType": "ArcGISFeatureLayer",
-                                   "visibility": True, "opacity": 1,
-                                   "featureCollection": {"layers": [layer]}}],
+            # The first layer is the bottom one: the field map under the track.
+            "operationalLayers": ([media_layer(map_image, resource_name(map_image), "Field map")]
+                                  if map_image is not None else []) + [
+                {"id": "track", "title": "Track", "layerType": "ArcGISFeatureLayer",
+                 "visibility": True, "opacity": 1, "featureCollection": {"layers": [layer]}}],
             "baseMap": {"title": "Topographic", "baseMapLayers": [{
                 "id": "World_Topo_Map", "title": "World Topographic Map", "layerType": "ArcGISTiledMapServiceLayer",
                 "url": "https://services.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer",
