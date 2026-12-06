@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import org.geotrailmaps.data.Feature
 import org.geotrailmaps.data.FeatureLayer
 import org.geotrailmaps.data.LayerKind
+import java.util.Locale
 
 /**
  * Picks a file name, a format and (when there's more than one) which features to download.
@@ -61,7 +62,9 @@ fun ExportDialog(
     /** Gets the name without extension. */
     onDownloadRaw: ((name: String) -> Unit)? = null,
     /** PathCast: offers "Trip", a trip bundle for the publisher; gets the name without extension and the chosen features. */
-    onDownloadTrip: ((name: String, features: List<Feature>) -> Unit)? = null,
+    onDownloadTrip: ((name: String, features: List<Feature>, includeMap: Boolean) -> Unit)? = null,
+    /** PathCast: size of the map's PDF, offered as "Include the map" in a trip; null when there is none. */
+    mapPdfBytes: Long? = null,
     /** PathCast: only the trip format (with [onDownloadTrip]); the name is the trip's title too. */
     tripOnly: Boolean = false,
     /** PathCast: features to start unticked (e.g. from earlier days). */
@@ -72,6 +75,7 @@ fun ExportDialog(
     val kml = format == KML
     val raw = format == RAW && onDownloadRaw != null
     val trip = format == TRIP && onDownloadTrip != null
+    var includeMap by rememberSaveable { mutableStateOf(true) }
     // The ones unticked, so a feature added while this is open (a track being recorded) is included.
     val unticked = remember { mutableStateMapOf<String, Boolean>().apply { initiallyUnticked.forEach { put(it, true) } } }
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
@@ -131,6 +135,9 @@ fun ExportDialog(
                             "Every GPS position taken while this track recorded, including those left out of it, with accuracy, speed and bearing (CSV).",
                             style = MaterialTheme.typography.bodySmall,
                         )
+                        if (trip && mapPdfBytes != null) CheckRow(if (includeMap) ToggleableState.On else ToggleableState.Off, onClick = { includeMap = !includeMap }) {
+                            Text("Include the map (PDF, ${"%.1f".format(Locale.US, mapPdfBytes / 1_048_576.0)} MB)", style = MaterialTheme.typography.bodyMedium)
+                        }
                         if (features.size > 1 && !raw) {
                             HorizontalDivider()
                             CheckRow(toggleState(picked, features.size), onClick = { setAll(features, picked < features.size) }) {
@@ -175,7 +182,7 @@ fun ExportDialog(
                 enabled = fileName.isNotEmpty() && (raw || picked > 0),
                 onClick = {
                     val chosen = features.filter { it.id !in unticked }
-                    if (raw) onDownloadRaw?.invoke(fileName) else if (trip) onDownloadTrip?.invoke(fileName, chosen) else onDownload(fileName, kml, chosen)
+                    if (raw) onDownloadRaw?.invoke(fileName) else if (trip) onDownloadTrip?.invoke(fileName, chosen, includeMap && mapPdfBytes != null) else onDownload(fileName, kml, chosen)
                 },
             ) { Text("Download") }
         },

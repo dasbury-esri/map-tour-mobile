@@ -798,6 +798,46 @@ class TimeWindow(unittest.TestCase):
                          datetime(2026, 12, 6, 7, 59, 59, 999999, tzinfo=timezone.utc))
 
 
+class MapPdfInBundle(unittest.TestCase):
+    """map.pdf: read from a bundle, kept when a bundle is rewritten, refused when it escapes."""
+
+    def make(self, d: Path, pdf_entry: str | None = "map.pdf") -> Path:
+        (d / "manifest.json").write_text(json.dumps({
+            "format": "trip-bundle", "version": 1, "title": "t", "created": "2026-12-05T00:00:00Z",
+            "creator": {"name": "x", "version": "1"},
+            "map": {"name": "Quad", **({"pdf": pdf_entry} if pdf_entry else {})}}))
+        (d / "trip.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": [
+            {"type": "Feature", "geometry": {"type": "Point", "coordinates": [0, 0]},
+             "properties": {"kind": "place", "id": "00000000-0000-4000-8000-000000000001", "title": "a"}}]}))
+        (d / "map.pdf").write_bytes(b"%PDF-1.4 stand-in")
+        return d
+
+    def test_read_and_rewritten(self):
+        from maptour_publisher.bundle import load_bundle, write_bundle
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "in").mkdir()
+            b = load_bundle(self.make(d / "in"))
+            self.assertEqual(b.map_pdf.read_bytes(), b"%PDF-1.4 stand-in")
+            out = d / "out.trip.zip"
+            write_bundle(b.trip, out, map_info=b.manifest["map"], map_pdf=b.map_pdf)
+            again = load_bundle(out)
+            self.assertEqual(again.map_pdf.read_bytes(), b"%PDF-1.4 stand-in")
+            self.assertEqual(again.manifest["map"], {"name": "Quad", "pdf": "map.pdf"})
+
+    def test_missing_is_a_warning_and_escape_is_an_error(self):
+        from maptour_publisher.bundle import BundleError, load_bundle
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "a").mkdir()
+            (d / "b").mkdir()
+            a = self.make(d / "a", "gone.pdf")
+            self.assertIsNone(load_bundle(a).map_pdf)
+            self.assertTrue(any("missing" in w for w in load_bundle(a).warnings))
+            with self.assertRaises(BundleError):
+                load_bundle(self.make(d / "b", "../a/map.pdf"))
+
+
 class GpsAccuracyNote(unittest.TestCase):
     """The app's automatic "GPS accuracy ±2 m" notes don't become a place's description."""
 

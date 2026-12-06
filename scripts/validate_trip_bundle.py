@@ -41,6 +41,12 @@ def main(path: Path) -> int:
                 for ph in (f.get("properties") or {}).get("photos") or []:
                     if isinstance(ph, dict) and ph.get("path") not in files:
                         problems.append(f"trip.geojson: photo {ph.get('path')!r} is not in the bundle")
+    declared_pdf = ((json.loads(files["manifest.json"]).get("map") or {}).get("pdf")) if "manifest.json" in files else None
+    if declared_pdf:
+        if declared_pdf not in files:
+            problems.append(f"manifest.json: map.pdf {declared_pdf!r} is not in the bundle")
+        elif not files[declared_pdf].startswith(b"%PDF-"):
+            problems.append(f"{declared_pdf}: does not start with %PDF-")
     if "track.gpx" in files:
         try:
             ET.fromstring(files["track.gpx"])

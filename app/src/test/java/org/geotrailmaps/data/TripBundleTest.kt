@@ -100,8 +100,16 @@ class TripBundleTest {
             val gpx = String(zip.getValue("track.gpx"))
             assertTrue(gpx, gpx.contains("<name>Falls</name>"))
 
-            // The sample CI checks independently.
-            File("build/test-output").apply { mkdirs() }.resolve("trip-bundle-sample.trip.zip").writeBytes(buf.toByteArray())
+            // The sample CI checks independently, with a stand-in map PDF so the manifest's map.pdf is checked too.
+            val pdf = File(dir, "map.pdf").apply { writeBytes("%PDF-1.4\n% stand-in for the imported GeoPDF\n%%EOF\n".toByteArray()) }
+            val withMap = ByteArrayOutputStream()
+            val mapResult = TripBundle.write(withMap, "Chamberlain Creek", features, "PathCast", "0.9.17-test", "Jackson Forest.pdf", t0, pdf) { files[it] }
+            assertEquals(TripBundle.Result(places = 2, lines = 2, photos = 1, missingPhotos = 1, mapPdf = true), mapResult)
+            val mapZip = entries(withMap.toByteArray())
+            assertTrue(mapZip.getValue("map.pdf").contentEquals(pdf.readBytes()))
+            val mapManifest = String(mapZip.getValue("manifest.json"))
+            assertTrue(mapManifest, mapManifest.contains(""""map":{"name":"Jackson Forest.pdf","pdf":"map.pdf"}"""))
+            File("build/test-output").apply { mkdirs() }.resolve("trip-bundle-sample.trip.zip").writeBytes(withMap.toByteArray())
         } finally {
             dir.deleteRecursively()
         }

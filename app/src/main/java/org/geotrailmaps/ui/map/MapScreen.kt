@@ -670,8 +670,9 @@ private fun MapContent(
         if (!written) showMessage(failed)
     }
 
-    fun exportTrip(name: String, features: List<Feature>, failed: String) = scope.launch {
-        val written = exportTripAndShare(context, name, features, title) { replaceMessage(it, "Share", SnackbarDuration.Long) }
+    fun exportTrip(name: String, features: List<Feature>, includeMap: Boolean, failed: String) = scope.launch {
+        val pdf = if (includeMap && !entry.offMap) session.library.pdfFile(entry.id) else null
+        val written = exportTripAndShare(context, name, features, title, pdf) { replaceMessage(it, "Share", SnackbarDuration.Long) }
         if (!written) showMessage(failed)
     }
 
@@ -1475,11 +1476,12 @@ private fun MapContent(
             title = "Download trip",
             onDownload = { _, _, _ -> },
             onDismiss = { exportingTrip = false },
-            onDownloadTrip = { name, chosen ->
+            onDownloadTrip = { name, chosen, includeMap ->
                 exportingTrip = false
-                exportTrip(name, chosen, "Couldn't export the trip. Storage may be full.")
+                exportTrip(name, chosen, includeMap, "Couldn't export the trip. Storage may be full.")
             },
             tripOnly = true,
+            mapPdfBytes = if (entry.offMap) null else session.library.pdfFile(entry.id).length().takeIf { it > 0 },
             initiallyUnticked = remember { TripSelection.otherDays(session.features, zone) },
         )
     }

@@ -10,7 +10,8 @@ import java.util.zip.ZipOutputStream
 /**
  * PathCast: writes a trip bundle, version 1 (docs/trip-bundle-v1.md, schema/trip-bundle/), the
  * ZIP the publisher turns into an ArcGIS StoryMaps Map Tour:
- *   manifest.json, trip.geojson (places and lines), track.gpx (the same, as GPX), photos/.
+ *   manifest.json, trip.geojson (places and lines), track.gpx (the same, as GPX), photos/, and
+ *   optionally map.pdf, the field map's PDF exactly as imported (manifest map.pdf).
  * Points become places (name = title, notes = description, time, photos); lines and areas become
  * lines, a recorded line with times becoming a "track".
  *
@@ -21,7 +22,7 @@ object TripBundle {
     const val VERSION = 1
 
     /** What was written: photos included, and photos a point lists whose file is gone. */
-    data class Result(val places: Int, val lines: Int, val photos: Int, val missingPhotos: Int)
+    data class Result(val places: Int, val lines: Int, val photos: Int, val missingPhotos: Int, val mapPdf: Boolean = false)
 
     fun write(
         out: OutputStream,
@@ -32,6 +33,8 @@ object TripBundle {
         /** The field map the trip was on, for the manifest; null for none. */
         mapName: String? = null,
         now: Long = System.currentTimeMillis(),
+        /** The field map's PDF, to carry in the bundle as map.pdf; null (or a missing file) for none. */
+        mapPdf: File? = null,
         /** The stored file for a photo's file name, or null if there isn't one. */
         photoFile: (String) -> File?,
     ): Result {
@@ -109,10 +112,15 @@ object TripBundle {
             }
             append("\n]}\n")
         }
+        val pdf = mapPdf?.takeIf { it.isFile }
         val manifest = buildString {
             append("""{"format":"$FORMAT","version":$VERSION,"title":${str(title)},"created":${str(iso(now))},""")
             append(""""creator":{"name":${str(creatorName)},"version":${str(creatorVersion.ifBlank { "unknown" })}}""")
-            if (!mapName.isNullOrBlank()) append(""","map":{"name":${str(mapName)}}""")
+            val map = listOfNotNull(
+                mapName?.takeIf { it.isNotBlank() }?.let { """"name":${str(it)}""" },
+                pdf?.let { """"pdf":"map.pdf"""" },
+            )
+            if (map.isNotEmpty()) append(""","map":{${map.joinToString(",")}}""")
             append("}\n")
         }
         ZipOutputStream(out).use { zip ->
@@ -129,8 +137,13 @@ object TripBundle {
                 file.inputStream().use { it.copyTo(zip) }
                 zip.closeEntry()
             }
+            if (pdf != null) {
+                zip.putNextEntry(ZipEntry("map.pdf"))
+                pdf.inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+            }
         }
-        return Result(places, lines, photos.size, missing)
+        return Result(places, lines, photos.size, missing, pdf != null)
     }
 
     /** The feature's id if it's a UUID; otherwise a UUID made from it, the same every time. */

@@ -39,6 +39,7 @@ class Bundle:
     trip: Trip
     root: Path
     warnings: list[str]
+    map_pdf: Path | None = None  # the field map's PDF, as imported in the app (manifest map.pdf)
 
 
 def _iso(t: datetime | None) -> str | None:
@@ -65,7 +66,8 @@ def is_bundle(path: Path) -> bool:
 # --- writing -----------------------------------------------------------------------
 
 def write_bundle(trip: Trip, out: Path, *, title: str | None = None, webmap_item_id: str | None = None,
-                 map_info: dict | None = None, creator: str = "maptour-publisher") -> list[str]:
+                 map_info: dict | None = None, map_pdf: Path | None = None,
+                 creator: str = "maptour-publisher") -> list[str]:
     """Write `trip` as a bundle: a folder, or a ZIP when `out` ends in .zip. Returns warnings."""
     out = Path(out)
     as_zip = out.name.lower().endswith(".zip")
@@ -130,6 +132,13 @@ def write_bundle(trip: Trip, out: Path, *, title: str | None = None, webmap_item
         manifest = {"format": FORMAT, "version": VERSION, "title": title or trip.title,
                     "created": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
                     "creator": {"name": creator, "version": __version__}}
+        map_info = {k: v for k, v in (map_info or {}).items() if k != "pdf"}
+        if map_pdf is not None:
+            if Path(map_pdf).is_file():
+                shutil.copy2(map_pdf, stage / "map.pdf")
+                map_info["pdf"] = "map.pdf"
+            else:
+                warnings.append(f"map PDF {map_pdf} not found; left out")
         if map_info:
             manifest["map"] = map_info
         if webmap_item_id:
@@ -234,4 +243,14 @@ def load_bundle(path: Path) -> Bundle:
             else:
                 warnings.append(f"'{pl.title}': {ph.relative_to(root).as_posix()} is listed but missing")
         pl.photos = kept
-    return Bundle(manifest=manifest, trip=trip, root=root, warnings=warnings)
+    map_pdf = None
+    declared = (manifest.get("map") or {}).get("pdf")
+    if declared:
+        candidate = (root / declared).resolve()
+        if not candidate.is_relative_to(root.resolve()):
+            raise BundleError(f"map PDF path {declared!r} escapes the bundle")
+        if candidate.is_file():
+            map_pdf = candidate
+        else:
+            warnings.append(f"the manifest lists a map PDF, {declared}, but it is missing")
+    return Bundle(manifest=manifest, trip=trip, root=root, warnings=warnings, map_pdf=map_pdf)

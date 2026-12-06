@@ -19,6 +19,7 @@
       "type": "object",
       "properties": {
         "name": {"type": "string"},
+        "pdf": {"type": "string", "pattern": "^[A-Za-z0-9._-]+\\.pdf$", "description": "Path of the field map's PDF inside the bundle (map.pdf), as imported."},
         "bounds": {"$ref": "#/$defs/bounds"}
       }
     },

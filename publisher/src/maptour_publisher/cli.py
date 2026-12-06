@@ -51,9 +51,10 @@ def _tz(value: str) -> tzinfo:
 
 def _load_and_match(args) -> tuple:
     args.bundle_manifest = {}
+    args.bundle_map_pdf = None
     if args.trip.exists() and is_bundle(args.trip):
         b = load_bundle(args.trip)
-        trip, args.bundle_manifest = b.trip, b.manifest
+        trip, args.bundle_manifest, args.bundle_map_pdf = b.trip, b.manifest, b.map_pdf
         for w in b.warnings:
             print(f"warning: {w}", file=sys.stderr)
     else:
@@ -98,7 +99,7 @@ def cmd_trip(args) -> int:
     try:
         warnings = write_bundle(trip, args.out, title=args.title,
                                 webmap_item_id=args.webmap or args.bundle_manifest.get("webmap_item_id"),
-                                map_info=args.bundle_manifest.get("map"))
+                                map_info=args.bundle_manifest.get("map"), map_pdf=args.bundle_map_pdf)
     except BundleError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
