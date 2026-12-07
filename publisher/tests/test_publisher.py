@@ -831,6 +831,22 @@ class InAppPublishWrapper(unittest.TestCase):
         self.assertNotIn("token", self.wrapper.progress().lower())
         self.assertTrue(all(c[2].get("token") in ("T", b"T") for c in FakeArcGIS.calls if c[0] == "POST"))
 
+    def test_a_published_zip_leaves_no_unpacked_copy(self):
+        """In the app Python never exits, so the publisher's exit-time clean-up would never run."""
+        from maptour_publisher.bundle import write_bundle
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "system-tmp").mkdir()
+            (d / "t.gpx").write_text(GTM_GPX)
+            trip = load_gpx(d / "t.gpx")
+            trip.places[0].photos.append(make_jpeg(d / "a.jpg"))
+            write_bundle(trip, d / "w.trip.zip")
+            with mock.patch.object(tempfile, "tempdir", str(d / "system-tmp")):
+                result = json.loads(self.wrapper.publish(d / "w.trip.zip", d / "run" / "build", "T", self.portal))
+                self.assertEqual(tempfile.tempdir, str(d / "system-tmp"), "the temp setting must be put back")
+            self.assertEqual(result["rc"], 0, result)
+            self.assertEqual([p.name for p in d.rglob("trip-bundle-*")], [])
+
     def test_a_failure_comes_back_as_a_result_not_an_exception(self):
         with tempfile.TemporaryDirectory() as d:
             result = json.loads(self.wrapper.publish(Path(d) / "missing.trip.zip", Path(d) / "build", "T", self.portal))

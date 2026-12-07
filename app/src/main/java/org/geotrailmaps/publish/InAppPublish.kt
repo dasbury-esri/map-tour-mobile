@@ -66,6 +66,8 @@ class InAppPublish(private val context: Context, private val signIn: SignIn) {
             }
             val (token, portal) = signed
             root.deleteRecursively()
+            // Builds .20 and .21 left each published trip unpacked here; clear them once.
+            File(context.cacheDir, "chaquopy/tmp").listFiles { f -> f.name.startsWith("trip-bundle-") }?.forEach { it.deleteRecursively() }
             val out = File(root, "run-${System.currentTimeMillis()}")
             if (!Python.isStarted()) Python.start(AndroidPlatform(context.applicationContext))
             val module = Python.getInstance().getModule("pathcast_publish")

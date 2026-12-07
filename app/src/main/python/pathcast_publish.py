@@ -8,6 +8,8 @@ import contextlib
 import io
 import json
 import os
+import shutil
+import tempfile
 import threading
 from pathlib import Path
 
@@ -54,6 +56,12 @@ def publish(zip_path, out_dir, token, portal):
     with _lock:
         del _lines[:]
     sink = _Lines()
+    # The publisher unpacks the zip into a temp folder that it removes when Python exits. In the app Python does not
+    # exit, so each publish would leave a copy of the trip (photos, map) behind: use a folder removed here instead.
+    scratch = Path(out_dir).parent / "tmp"
+    scratch.mkdir(parents=True, exist_ok=True)
+    previous_tempdir = tempfile.tempdir
+    tempfile.tempdir = str(scratch)
     previous = os.environ.get("ARCGIS_TOKEN")
     os.environ["ARCGIS_TOKEN"] = token
     rc = 1
@@ -68,6 +76,8 @@ def publish(zip_path, out_dir, token, portal):
                 rc = 1
     finally:
         sink.flush_pending()
+        tempfile.tempdir = previous_tempdir
+        shutil.rmtree(scratch, ignore_errors=True)
         if previous is None:
             os.environ.pop("ARCGIS_TOKEN", None)
         else:
