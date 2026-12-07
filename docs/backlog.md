@@ -32,6 +32,7 @@ walk, Download trip…, publish, check the story; and the screen-sharing setup.
 | 11 | **GeoTIFF in the app** | A GDAL conversion works today. | 1–2 weeks |
 | 12 | **`--data-driven` tours** | Only if a hosted layer is wanted; needs publish privileges. | 2–3 days |
 | 13 | **iOS** | Not started; decide after the planning session. | Unknown |
+| 14 | **A map catalog ("store") for GeoPDFs**: find and import maps from many sources inside the app, without a proprietary lock-in (stretch goal, owner, 2026-12-07) | The way Avenza's store makes getting a map easy, but built on open pieces: an open catalog file (a plain JSON list of maps with area, source link, licence and datum, which anyone can publish, for example from a git repo), the app's existing import, and ordinary PDFs kept on the phone. Sources to start with: USGS topo maps (TopoView and The National Map) and the places a map is found by hand, such as the JDSF recreation map. Not researched yet: which USGS download interfaces exist and their terms; each source's licence (USGS maps are public-domain US government works, while the Joaquin Miller map is © Friends of Sausal Creek and is not in the repo for that reason); how a catalog is kept up to date; whether the app downloads or only opens the link. | Unknown: start with a design note (catalog format, licence handling, two sources), then a prototype with one source |
 
 ## Decisions, not code
 
