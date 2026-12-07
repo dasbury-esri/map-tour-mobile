@@ -44,9 +44,11 @@ suspend fun exportFeatures(context: Context, name: String, features: List<Featur
  */
 suspend fun exportTripBundle(
     context: Context, name: String, features: List<Feature>, mapName: String?, mapPdf: File? = null, mapImage: TripBundle.MapImage? = null,
+    /** False writes the file for publishing only, without a copy in Downloads. */
+    save: Boolean = true,
 ): ExportResult? {
     val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "unknown"
-    return export(context, name, "trip.zip", "application/zip") { file ->
+    return export(context, name, "trip.zip", "application/zip", save) { file ->
         file.outputStream().use { out ->
             TripBundle.write(out, name, features, "PathCast", version, mapName, mapPdf = mapPdf, mapImage = mapImage) { PhotoStore.file(context, it) }
         }
@@ -65,7 +67,7 @@ suspend fun exportRawPositions(context: Context, name: String, trackId: String):
         (RawPositions.file(trackId) ?: throw IOException("No raw positions")).copyTo(file, overwrite = true)
     }
 
-private suspend fun export(context: Context, name: String, extension: String, mimeType: String, write: (File) -> Unit): ExportResult? =
+private suspend fun export(context: Context, name: String, extension: String, mimeType: String, save: Boolean = true, write: (File) -> Unit): ExportResult? =
     withContext(Dispatchers.IO) {
         // Two exports with one name share the cache file: one at a time, so neither copies the other's half-written file.
         exportLock.withLock {
@@ -78,7 +80,7 @@ private suspend fun export(context: Context, name: String, extension: String, mi
                 return@withContext null
             }
             val export = ExportedFile(file, mimeType)
-            ExportResult(export, saveToDownloads(context, export))
+            ExportResult(export, if (save) saveToDownloads(context, export) else null)
         }
     }
 
@@ -101,6 +103,10 @@ internal fun fileNameFor(name: String): String {
     }
     return cleaned.substring(0, end).trimEnd('.', ' ').ifBlank { "features" }
 }
+
+/** PathCast: saves a trip file written without a Downloads copy; the name it was saved under, or null. */
+suspend fun saveTripToDownloads(context: Context, file: File): String? =
+    withContext(Dispatchers.IO) { saveToDownloads(context, ExportedFile(file, "application/zip")) }
 
 /** Copies [export] into Downloads; the name it was saved under (Android adds " (1)" etc. on a clash), or null. */
 private fun saveToDownloads(context: Context, export: ExportedFile): String? {

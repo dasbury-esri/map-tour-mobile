@@ -218,6 +218,16 @@ private fun ArcGisSignInRow() {
             }
         },
     )
+    var credit by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(org.geotrailmaps.data.PhotoStore.creditsProfileName(context)) }
+    ListItem(
+        headlineContent = { Text("Credit my camera photos") },
+        supportingContent = { Text("New photos taken in PathCast are credited \"Photo: your ArcGIS name\" while you're signed in. You can edit each one.") },
+        trailingContent = { Switch(checked = credit, onCheckedChange = null) },
+        modifier = Modifier.toggleable(credit, role = Role.Switch, onValueChange = {
+            credit = it
+            org.geotrailmaps.data.PhotoStore.setCreditsProfileName(context, it)
+        }),
+    )
 }
 
 @Composable
@@ -333,4 +343,5 @@ private fun CustomBasemapDialog(
 }
 
 private const val EXAMPLE_TILE_ADDRESS = "https://example.com/{z}/{x}/{y}.png"
-private const val PRIVACY_POLICY_URL = "https://github.com/dnkextra/geo-trail-maps/blob/main/PRIVACY.md"
+// PathCast: its own policy, which covers the ArcGIS sign-in and publishing that upstream's does not.
+private const val PRIVACY_POLICY_URL = "https://github.com/dasbury-esri/map-tour-mobile/blob/main/docs/privacy-policy.md"

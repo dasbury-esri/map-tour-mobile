@@ -61,9 +61,9 @@ fun ExportDialog(
     onDismiss: () -> Unit,
     /** Gets the name without extension. */
     onDownloadRaw: ((name: String) -> Unit)? = null,
-    /** PathCast: offers "Trip", a trip bundle for the publisher; gets the name without extension and the chosen features. */
-    onDownloadTrip: ((name: String, features: List<Feature>, includeMap: Boolean, wholeMap: Boolean, publish: Boolean, smooth: Boolean) -> Unit)? = null,
-    /** PathCast: offers "Publish to ArcGIS after downloading": null = not offered, false = offered but not signed in, true = can publish. */
+    /** PathCast: offers "Tour", a trip bundle for the publisher; gets the name without extension and the chosen features. */
+    onDownloadTrip: ((name: String, features: List<Feature>, includeMap: Boolean, wholeMap: Boolean, publish: Boolean, smooth: Boolean, saveCopy: Boolean) -> Unit)? = null,
+    /** PathCast: offers "Publish to ArcGIS": null = not offered, false = offered but not signed in, true = can publish. */
     canPublish: Boolean? = null,
     /** PathCast: size of the map's PDF, offered as "Include the map" in a trip; null when there is none. */
     mapPdfBytes: Long? = null,
@@ -80,8 +80,11 @@ fun ExportDialog(
     var includeMap by rememberSaveable { mutableStateOf(true) }
     // PathCast: the map's picture shows the area around the trip (sharper) unless the whole map is chosen (softer).
     var wholeMap by rememberSaveable { mutableStateOf(false) }
-    var publish by rememberSaveable { mutableStateOf(false) }
+    // Publishing is the point of "Publish tour…", so it starts ticked there; a copy in Downloads is the extra.
+    var publish by rememberSaveable { mutableStateOf(tripOnly) }
     var smooth by rememberSaveable { mutableStateOf(true) }
+    var saveCopy by rememberSaveable { mutableStateOf(false) }
+    val publishing = canPublish == true && publish
     // The ones unticked, so a feature added while this is open (a track being recorded) is included.
     val unticked = remember { mutableStateMapOf<String, Boolean>().apply { initiallyUnticked.forEach { put(it, true) } } }
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
@@ -120,7 +123,7 @@ fun ExportDialog(
                             modifier = Modifier.fillMaxWidth(),
                         )
                         val formats = listOf(KML to "KML", GPX to "GPX") + (if (onDownloadRaw != null) listOf(RAW to "Raw GPS") else emptyList()) +
-                            if (onDownloadTrip != null) listOf(TRIP to "Trip") else emptyList()
+                            if (onDownloadTrip != null) listOf(TRIP to "Tour") else emptyList()
                         if (!tripOnly) SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                             formats.forEachIndexed { i, (f, label) ->
                                 SegmentedButton(
@@ -133,7 +136,7 @@ fun ExportDialog(
                             }
                         }
                         if (trip) Text(
-                            "A trip bundle (ZIP) for PathCast's publisher: points with their titles, notes and photos, plus lines and tracks." +
+                            "Your points with their titles, notes and photos, plus lines and tracks." +
                                 if (initiallyUnticked.isNotEmpty()) " ${initiallyUnticked.size} from earlier days started unticked; tick them below to include them." else "",
                             style = MaterialTheme.typography.bodySmall,
                         )
@@ -147,7 +150,7 @@ fun ExportDialog(
                         if (trip && mapPdfBytes != null && includeMap) {
                             Text("Picture of the map, shown under the track:", style = MaterialTheme.typography.bodyMedium)
                             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                                listOf(false to "Around the trip", true to "Whole map").forEachIndexed { i, (whole, label) ->
+                                listOf(false to "Around the route", true to "Whole map").forEachIndexed { i, (whole, label) ->
                                     SegmentedButton(
                                         selected = wholeMap == whole,
                                         onClick = { wholeMap = whole },
@@ -158,25 +161,30 @@ fun ExportDialog(
                             }
                             Text(
                                 if (wholeMap) "All of the map, but softer: the same pixels cover more ground. Use it to see places far from your route."
-                                else "Sharp, but only the area around your route. If it's too tight, download again with Whole map.",
+                                else "Sharp, but only the area around your route. If it's too tight, try again with Whole map.",
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
                         if (trip && canPublish != null) {
                             HorizontalDivider()
                             if (canPublish) CheckRow(if (publish) ToggleableState.On else ToggleableState.Off, onClick = { publish = !publish }) {
-                                Text("Publish to ArcGIS after downloading", style = MaterialTheme.typography.bodyMedium)
+                                Text("Publish to ArcGIS", style = MaterialTheme.typography.bodyMedium)
                             } else Text(
-                                "To publish from here, sign in first: Settings → ArcGIS → Sign in.",
+                                "To publish from here, sign in first: Settings → ArcGIS → Sign in. Download saves the file to your phone.",
                                 style = MaterialTheme.typography.bodySmall,
                             )
-                            if (canPublish && publish) CheckRow(if (smooth) ToggleableState.On else ToggleableState.Off, onClick = { smooth = !smooth }) {
-                                Text("Smooth the track (evens out GPS jitter)", style = MaterialTheme.typography.bodyMedium)
+                            if (publishing) {
+                                CheckRow(if (saveCopy) ToggleableState.On else ToggleableState.Off, onClick = { saveCopy = !saveCopy }) {
+                                    Text("Also save a copy to Downloads", style = MaterialTheme.typography.bodyMedium)
+                                }
+                                CheckRow(if (smooth) ToggleableState.On else ToggleableState.Off, onClick = { smooth = !smooth }) {
+                                    Text("Tidy the track (GPS jitter, and wander where you stood still)", style = MaterialTheme.typography.bodyMedium)
+                                }
+                                Text(
+                                    "Makes a private draft story and web map in your ArcGIS account. It carries on if you switch apps or lock the phone.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
                             }
-                            if (canPublish && publish) Text(
-                                "Makes a private draft story and web map in your ArcGIS account. It carries on if you switch apps or lock the phone.",
-                                style = MaterialTheme.typography.bodySmall,
-                            )
                         }
                         if (features.size > 1 && !raw) {
                             HorizontalDivider()
@@ -222,9 +230,9 @@ fun ExportDialog(
                 enabled = fileName.isNotEmpty() && (raw || picked > 0),
                 onClick = {
                     val chosen = features.filter { it.id !in unticked }
-                    if (raw) onDownloadRaw?.invoke(fileName) else if (trip) onDownloadTrip?.invoke(fileName, chosen, includeMap && mapPdfBytes != null, wholeMap, canPublish == true && publish, smooth) else onDownload(fileName, kml, chosen)
+                    if (raw) onDownloadRaw?.invoke(fileName) else if (trip) onDownloadTrip?.invoke(fileName, chosen, includeMap && mapPdfBytes != null, wholeMap, publishing, smooth, !publishing || saveCopy) else onDownload(fileName, kml, chosen)
                 },
-            ) { Text(if (trip && canPublish == true && publish) "Download and publish" else "Download") }
+            ) { Text(if (trip && publishing) "Publish" else "Download") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )

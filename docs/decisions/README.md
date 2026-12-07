@@ -38,4 +38,7 @@ Every ADR has four sections (see `ADR-TEMPLATE.md`):
 
 ## Index
 
-_(No local ADRs yet. Add the first as `ADR-000-<slug>.md` and list it here.)_
+- [ADR-001: Fork branching and upstream sync](ADR-001-fork-branching-and-upstream-sync.md) (proposed)
+- [ADR-002: Architecture: trip bundle, reference publisher, Map Tour path](ADR-002-architecture.md) (proposed)
+- [ADR-003: A free path first for ArcGIS output](ADR-003-free-path-first.md) (active)
+- [ADR-004: Signing in to ArcGIS from the app: OAuth with PKCE in the system browser](ADR-004-in-app-sign-in-with-oauth-pkce.md) (active)

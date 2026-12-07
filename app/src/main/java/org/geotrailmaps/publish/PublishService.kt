@@ -33,6 +33,11 @@ class PublishService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         notifications.createNotificationChannel(NotificationChannel(PROGRESS_CHANNEL, "Publishing", NotificationManager.IMPORTANCE_LOW))
         notifications.createNotificationChannel(NotificationChannel(RESULT_CHANNEL, "Publish finished", NotificationManager.IMPORTANCE_DEFAULT))
+        if (intent?.action == ACTION_CANCEL) {
+            (application as App).inAppPublish.cancel()
+            if (watcher == null) stopSelf()
+            return START_NOT_STICKY
+        }
         startForeground(PROGRESS_ID, progress("Starting…"), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         if (wakeLock == null) {
             wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "pathcast:publish").apply {
@@ -48,7 +53,7 @@ class PublishService : Service() {
                         notifications.notify(PROGRESS_ID, progress(state.log.lines().lastOrNull { it.isNotBlank() }?.trim() ?: "Starting…"))
                     is InAppPublish.State.Done ->
                         finish(if (state.items.any { it.type == "StoryMap" }) "Draft story created" else "Web map created", "Tap to open PathCast.")
-                    is InAppPublish.State.Failed -> finish("Couldn't publish", state.message)
+                    is InAppPublish.State.Failed -> finish(if (state.cancelled) "Publish cancelled" else "Couldn't publish", state.message)
                     InAppPublish.State.Idle -> finish(null, null)
                 }
             }
@@ -79,6 +84,12 @@ class PublishService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+            .addAction(
+                Notification.Action.Builder(
+                    null, "Cancel",
+                    PendingIntent.getService(this, 0, Intent(this, PublishService::class.java).setAction(ACTION_CANCEL), PendingIntent.FLAG_IMMUTABLE),
+                ).build(),
+            )
             .build()
 
     private fun builder(channel: String, title: String, text: String): Notification.Builder {
@@ -95,6 +106,7 @@ class PublishService : Service() {
     }
 
     companion object {
+        private const val ACTION_CANCEL = "org.geotrailmaps.publish.CANCEL"
         private const val PROGRESS_CHANNEL = "publish_progress"
         private const val RESULT_CHANNEL = "publish_result"
         private const val PROGRESS_ID = 7101

@@ -87,9 +87,15 @@ fun PhotoRow(
     var editing by remember { mutableStateOf<Int?>(null) }
     val room = PointPhoto.MAX_PER_POINT - photos.size
 
-    fun add(names: List<String>) {
+    val signIn = (context.applicationContext as org.geotrailmaps.App).signIn
+    LaunchedEffect(Unit) { signIn.fetchProfileName() }
+
+    // A photo just taken is the user's own: their ArcGIS name, else the credit last typed. A gallery photo may be
+    // anyone's, so it gets no credit.
+    fun add(names: List<String>, fromCamera: Boolean = false) {
         if (names.isEmpty()) return
-        val credit = PhotoStore.lastCredit(context)
+        val own = signIn.profileName()?.takeIf { PhotoStore.creditsProfileName(context) }?.let { "Photo: $it" }
+        val credit = if (fromCamera) own ?: PhotoStore.lastCredit(context) else ""
         change(current + names.map { PointPhoto(it, attribution = credit) })
     }
 
@@ -99,7 +105,7 @@ fun PhotoRow(
         val fromStart = cameraFromStart
         cameraFromStart = false
         if (taken && file.length() > 0) {
-            add(listOf(file.name))
+            add(listOf(file.name), fromCamera = true)
             scope.launch {
                 val saved = withContext(Dispatchers.IO) { PhotoStore.saveToGallery(context, file) }
                 if (!saved) Toast.makeText(context, "Photo added to the point, but a copy couldn't be saved to the gallery.", Toast.LENGTH_LONG).show()

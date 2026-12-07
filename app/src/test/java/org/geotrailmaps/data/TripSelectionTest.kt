@@ -27,13 +27,13 @@ class TripSelectionTest {
         val all = listOf(testPoint, walkPoint, track, drawn)
         assertEquals(LocalDate.of(2026, 12, 5), TripSelection.latestDay(all, pacific))
         assertEquals(setOf("test"), TripSelection.otherDays(all, pacific))
-        assertEquals("Trip, Dec 5, 2026", TripSelection.defaultName(all, pacific, Locale.US))
+        assertEquals("Tour, Dec 5, 2026", TripSelection.defaultName(all, pacific, Locale.US))
     }
 
     @Test
     fun noTimesMeansNothingLeftOut() {
         assertNull(TripSelection.latestDay(listOf(drawn), pacific))
         assertEquals(emptySet<String>(), TripSelection.otherDays(listOf(drawn), pacific))
-        assertEquals("Trip", TripSelection.defaultName(listOf(drawn), pacific, Locale.US))
+        assertEquals("Tour", TripSelection.defaultName(listOf(drawn), pacific, Locale.US))
     }
 }

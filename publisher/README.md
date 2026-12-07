@@ -137,7 +137,7 @@ python3 -m unittest discover -s tests
 ## Prototype: a MapLibre storytelling site
 
 Writes a trip bundle as a static site for [maplibre-storymap](https://github.com/digidem/maplibre-storymap)
-(`docs/open-storytelling-tools-review.md`). **Not yet seen in a browser.**
+(`docs/open-storytelling-tools-review.md`). First seen in a browser 2026-12-07.
 
 ```
 git clone --depth 1 https://github.com/digidem/maplibre-storymap.git ~/maplibre-storymap-template
@@ -146,7 +146,8 @@ python3 -m http.server --bind 127.0.0.1 -d ~/maplibre-walk 48123    # then open 
 ```
 
 - One opening chapter for the whole walk, then one per place, in time order.
-- The map: OpenStreetMap tiles, the field-map picture by its four corners, the track (smoothed 30 m), the places.
+- The map: OpenStreetMap tiles, the field-map picture by its four corners, the track (standing-still wander removed,
+  smoothed 30 m), the places. Places are shown at about 1:10,000, like the ArcGIS tour.
 - Photos are full-size copies with their metadata removed (only the orientation stays).
 - Before putting the folder on a public host: the picture of a field map may be under copyright, and OpenStreetMap's
   public tiles are for light use only.

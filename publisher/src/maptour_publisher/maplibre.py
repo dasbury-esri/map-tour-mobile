@@ -19,9 +19,12 @@ import zlib
 from pathlib import Path
 
 from .exif import _read_exif, PhotoInfo
-from .geom import smooth_line
+from .story import drawn_segment
 
-PLACE_ZOOM = 16.5
+PLACE_SCALE = 10000  # the map scale the ArcGIS tour uses for each place
+# The template's header has a dark background but takes the light theme's dark text; and with its locator map switched
+# off, the empty box for it still shows at the lower right.
+STYLE_FIXES = "<style>#header, #header h1, #header p { color: #fafafa; } #mapInset { display: none; }</style>\n"
 TEMPLATE_FILES = ("index.html", "sources.js", "dist", "LICENSE")
 OSM_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
 OSM_CREDIT = "© OpenStreetMap contributors"
@@ -91,17 +94,26 @@ def _paragraphs(text: str) -> str:
 def _figure(src: str, meta: dict) -> str:
     # The template's own `image` field has no alt text and takes one picture, so pictures go in the story text.
     notes = [html.escape(meta[k]) for k in ("caption",) if meta.get(k)]
-    if meta.get("attribution"):
-        notes.append("Photo: " + html.escape(meta["attribution"]))
+    credit = str(meta.get("attribution") or "").strip()
+    if credit:  # the app writes "Photo: name"; a typed name alone gets the same label
+        labelled = re.match(r"(?i)(photo|credit)\b\s*:", credit)
+        notes.append(html.escape(credit if labelled else "Photo: " + credit))
     caption = f"<em style='display:block;font-size:.85em'>{' · '.join(notes)}</em>" if notes else ""
     return (f"<img src='{src}' alt='{html.escape(meta.get('alt') or '', quote=True)}' "
             f"style='width:100%;margin:.4em 0'>{caption}")
 
 
+def _place_zoom(latitude: float) -> float:
+    """The MapLibre zoom (512-pixel tiles, 96 dpi screen) that shows about 1:PLACE_SCALE at this latitude."""
+    return round(math.log2(78271.5 * math.cos(math.radians(latitude)) / (PLACE_SCALE * 0.0254 / 96)), 2)
+
+
 def _zoom_for(west: float, south: float, east: float, north: float) -> float:
-    """A zoom at which the box fits a window about 800 pixels across."""
-    span = max(east - west, (north - south) / max(0.2, math.cos(math.radians((south + north) / 2))), 1e-4)
-    return round(max(2.0, min(PLACE_ZOOM, math.log2(360 * 800 / (512 * span)) - 0.3)), 2)
+    """A zoom at which the box fits a window about 800 by 500 pixels, no closer than a place."""
+    middle = math.cos(math.radians((south + north) / 2))
+    across = math.log2(360 * 800 / (512 * max(east - west, 1e-6)))
+    down = math.log2(360 * 500 * middle / (512 * max(north - south, 1e-6)))
+    return round(max(2.0, min(_place_zoom((south + north) / 2), min(across, down) - 0.3)), 2)
 
 
 def _chapter(ident: str, title: str, body: str, center: list[float], zoom: float) -> dict:
@@ -125,9 +137,9 @@ def export(bundle, out: Path, template: Path | None = None, smooth_m: float = 30
 
     lines = []
     for line in trip.lines:
-        for segment in line.segments:
+        for index, segment in enumerate(line.segments):
             if len(segment) > 1:
-                points = smooth_line(segment, smooth_m) if smooth_m and line.kind == "track" else segment
+                points = drawn_segment(line, index, smooth_m, remove_stops=smooth_m > 0)
                 lines.append([[round(x, 6), round(y, 6)] for x, y in points])
     places = sorted(trip.places, key=lambda p: (p.time is None, p.time.timestamp() if p.time else 0))
     everything = [pt for seg in lines for pt in seg] + [[p.lon, p.lat] for p in places]
@@ -177,7 +189,7 @@ def export(bundle, out: Path, template: Path | None = None, smooth_m: float = 30
                 notes.append(f"left out a photo of '{place.title}' ({photo.name}): {e}")
                 continue
             body += _figure(f"photos/{name}", place.photo_meta.get(photo, {}))
-        chapters.append(_chapter(f"place-{n}", place.title or f"Place {n}", body, [place.lon, place.lat], PLACE_ZOOM))
+        chapters.append(_chapter(f"place-{n}", place.title or f"Place {n}", body, [place.lon, place.lat], _place_zoom(place.lat)))
 
     config = {"style": "map/style.json", "showMarkers": False, "theme": "light", "inset": False,
               "use3dTerrain": False, "useCustomLayers": False, "title": trip.title,
@@ -194,6 +206,12 @@ def export(bundle, out: Path, template: Path | None = None, smooth_m: float = 30
                 shutil.copytree(source, out / name)
             else:
                 shutil.copy(source, out / name)
+        page = out / "index.html"
+        text = page.read_text(encoding="utf-8")
+        if "</head>" in text:
+            page.write_text(text.replace("</head>", STYLE_FIXES + "</head>", 1), encoding="utf-8")
+        else:
+            notes.append("the template's page has no </head>: its header colours were left as they are")
     else:
         notes.append("no --template given: copy the template's index.html and dist/ into the folder")
     notes.append("photos are copied at full size with their metadata (position, time) removed")

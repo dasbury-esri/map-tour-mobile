@@ -845,6 +845,30 @@ class InAppPublishWrapper(unittest.TestCase):
                 tracks.append((d / str(n) / "build" / "webmap.json").read_text())
         self.assertNotEqual(tracks[0], tracks[1])
 
+    def test_cancel_stops_before_the_next_request_and_lists_what_exists(self):
+        from maptour_publisher import arcgis_rest
+        real, sent = arcgis_rest._request, []
+
+        def cancel_after_first_item(url, *args, **kwargs):
+            sent.append(url.rsplit("/", 1)[-1])
+            answer = real(url, *args, **kwargs)
+            if url.endswith("/addItem"):
+                self.wrapper.cancel()
+            return answer
+
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(arcgis_rest, "_request", cancel_after_first_item):
+            d = Path(d)
+            (d / "t.gpx").write_text(GTM_GPX)
+            self.wrapper.reset()
+            result = json.loads(self.wrapper.publish(d / "t.gpx", d / "run" / "build", "T", self.portal))
+        self.wrapper.reset()
+        self.assertNotEqual(result["rc"], 0, result)
+        self.assertTrue(result["cancelled"], result)
+        self.assertEqual(sent[-1], "addItem", sent)
+        self.assertEqual(sent.count("addItem"), 1, sent)
+        self.assertFalse(result["published"]["complete"])
+        self.assertEqual([i["type"] for i in result["published"]["items"]], ["Web Map"])
+
     def test_a_published_zip_leaves_no_unpacked_copy(self):
         """In the app Python never exits, so the publisher's exit-time clean-up would never run."""
         from maptour_publisher.bundle import write_bundle
@@ -1248,6 +1272,14 @@ class MapLibreExport(unittest.TestCase):
             self.assertIsNone(after.lat)
             self.assertEqual((after.width, after.height), (before.width, before.height))
 
+    def test_page_fixes_credit_label_and_zoom(self):
+        from maptour_publisher import maplibre
+        self.assertEqual(maplibre._figure("p.jpg", {"attribution": "Photo: Ada"}).count("Photo:"), 1)
+        self.assertIn("Photo: Ada", maplibre._figure("p.jpg", {"attribution": "Ada"}))
+        self.assertAlmostEqual(maplibre._place_zoom(37.8), 14.5, delta=0.05)
+        self.assertLessEqual(maplibre._zoom_for(-122.2, 37.8, -122.2, 37.8), maplibre._place_zoom(37.8))
+        self.assertLess(maplibre._zoom_for(-122.3, 37.7, -122.1, 37.9), 13)
+
     def test_stripping_keeps_orientation_and_drops_the_rest(self):
         from maptour_publisher import maplibre
         import struct
@@ -1261,6 +1293,56 @@ class MapLibreExport(unittest.TestCase):
         self.assertNotIn(b"SECRET", out)
         self.assertTrue(out.endswith(scan))
         self.assertIn(struct.pack(">HHIH", 0x0112, 3, 1, 6), out)
+
+
+class StandingStill(unittest.TestCase):
+    def line(self, offsets):
+        """(east metres, north metres, seconds) -> points and times."""
+        from maptour_publisher.trip import TrackLine
+        k = 111320 * math.cos(math.radians(37.8))
+        start = datetime(2026, 12, 5, 18, 0, tzinfo=timezone.utc)
+        points = [(-122.2 + e / k, 37.8 + n / 110950) for e, n, _ in offsets]
+        times = [start + timedelta(seconds=s) for *_, s in offsets]
+        return points, times, TrackLine("t", [points], [times])
+
+    # Walk east 60 m, stand for three minutes while GPS hops about, walk on.
+    STOP = ([(10 * i, 0, 7 * i) for i in range(7)]
+            + [(66, 7, 80), (59, -6, 120), (67, -5, 170), (60, 6, 230)]
+            + [(80 + 10 * i, 0, 245 + 7 * i) for i in range(5)])
+
+    def test_a_stop_becomes_one_point(self):
+        from maptour_publisher.geom import collapse_stops
+        points, times, _ = self.line(self.STOP)
+        out = collapse_stops(points, times)
+        self.assertLess(len(out), len(points) - 3)
+        self.assertEqual((out[0], out[-1]), (points[0], points[-1]))
+        self.assertLess(max(abs(y - 37.8) * 110950 for _, y in out), 3.0, "the hops north and south are gone")
+
+    def test_walking_slowly_is_not_a_stop(self):
+        from maptour_publisher.geom import collapse_stops
+        points, times, _ = self.line([(6 * i, 0, 10 * i) for i in range(20)])  # 0.6 m/s
+        self.assertEqual(collapse_stops(points, times), points)
+
+    def test_without_times_nothing_changes(self):
+        from maptour_publisher.geom import collapse_stops
+        points, _, _ = self.line(self.STOP)
+        self.assertEqual(collapse_stops(points, []), points)
+        self.assertEqual(collapse_stops(points, [None] * len(points)), points)
+
+    def test_a_stop_at_the_start_or_end_keeps_the_end_points(self):
+        from maptour_publisher.geom import collapse_stops
+        points, times, _ = self.line([(0, 0, 0), (6, 5, 60), (-5, 4, 120), (40, 0, 150), (80, 0, 180),
+                                      (86, 5, 240), (75, -4, 300)])
+        out = collapse_stops(points, times)
+        self.assertEqual((out[0], out[-1]), (points[0], points[-1]))
+        self.assertLess(len(out), len(points))
+
+    def test_only_recorded_tracks_are_tidied(self):
+        from maptour_publisher.story import drawn_segment
+        points, _, line = self.line(self.STOP)
+        self.assertNotEqual(drawn_segment(line, 0, 30, True), points)
+        line.kind = "line"
+        self.assertEqual(drawn_segment(line, 0, 30, True), points)
 
 if __name__ == "__main__":
     unittest.main()

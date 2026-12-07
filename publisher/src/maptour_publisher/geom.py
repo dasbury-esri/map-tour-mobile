@@ -91,3 +91,39 @@ def smooth_line(points: list[tuple[float, float]], tolerance_m: float) -> list[t
     result = _unproject(thinned, c)
     result[0], result[-1] = points[0], points[-1]  # exact end points, no projection round-off
     return result
+
+
+STOP_RADIUS_M = 15.0
+STOP_SECONDS = 45.0
+
+
+def collapse_stops(points: list[tuple[float, float]], times: list, radius_m: float = STOP_RADIUS_M,
+                   seconds: float = STOP_SECONDS) -> list[tuple[float, float]]:
+    """A copy of a recorded (lon, lat) line without the wander made while standing still.
+
+    Where the recording stayed within `radius_m` of one of its points for at least `seconds`, those points become
+    one, their average. `times` holds each point's time (or None); without matching times nothing changes. The first
+    and last points never move.
+    """
+    n = len(points)
+    if n < 3 or len(times) != n:
+        return list(points)
+    xy, _ = _project(points)
+    out: list[tuple[float, float]] = []
+    i = 0
+    while i < n:
+        j = i
+        if times[i] is not None:
+            while j + 1 < n and times[j + 1] is not None and math.dist(xy[i], xy[j + 1]) <= radius_m:
+                j += 1
+        if j > i and (times[j] - times[i]).total_seconds() >= seconds:
+            if i == 0 or j == n - 1:
+                out += ([points[0]] if i == 0 else []) + ([points[-1]] if j == n - 1 else [])
+            else:
+                run = points[i:j + 1]
+                out.append((sum(p[0] for p in run) / len(run), sum(p[1] for p in run) / len(run)))
+            i = j + 1
+        else:
+            out.append(points[i])
+            i += 1
+    return out

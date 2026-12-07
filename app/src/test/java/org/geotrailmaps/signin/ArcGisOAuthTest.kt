@@ -137,4 +137,15 @@ class ArcGisOAuthTest {
         assertTrue(ArcGisOAuth.needsRefresh(accessExpiresAt = 10 * 60_000L + 1, now = 6 * 60_000L))
         assertFalse(ArcGisOAuth.needsRefresh(accessExpiresAt = 20 * 60_000L, now = 6 * 60_000L))
     }
+
+    @Test
+    fun photosAreCreditedWithTheProfilesNameElseTheUsername() {
+        val self = mapOf<String, Any?>("username" to "walker_1", "firstName" to "Ada", "lastName" to "Walker", "fullName" to "A. Walker")
+        assertEquals("Ada Walker", ArcGisOAuth.profileName(self))
+        assertEquals("Ada", ArcGisOAuth.profileName(self + ("lastName" to " ")))
+        assertEquals("A. Walker", ArcGisOAuth.profileName(self + ("firstName" to "") + ("lastName" to null)))
+        assertEquals("walker_1", ArcGisOAuth.profileName(mapOf("username" to "walker_1")))
+        assertEquals(null, ArcGisOAuth.profileName(mapOf("error" to mapOf("code" to 498))))
+        assertEquals(null, ArcGisOAuth.profileName(emptyMap()))
+    }
 }

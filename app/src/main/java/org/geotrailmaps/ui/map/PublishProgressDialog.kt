@@ -26,6 +26,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import org.geotrailmaps.publish.InAppPublish
 
 /** PathCast: progress and result of publishing from inside the app. Shows nothing when idle. */
@@ -54,6 +59,9 @@ fun PublishProgressDialog(publish: InAppPublish) {
                 }
             },
             confirmButton = {},
+            dismissButton = {
+                TextButton(enabled = !s.cancelling, onClick = { publish.cancel() }) { Text(if (s.cancelling) "Cancelling…" else "Cancel") }
+            },
         )
         is InAppPublish.State.Done -> {
             // The StoryMaps builder refuses a phone ("This screen size is too small", seen 2026-12-07, portrait and
@@ -99,19 +107,30 @@ fun PublishProgressDialog(publish: InAppPublish) {
                 },
             )
         }
-        is InAppPublish.State.Failed -> AlertDialog(
-            onDismissRequest = { publish.dismiss() },
-            title = { Text("Couldn't publish") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text(s.message)
-                    if (s.items.isNotEmpty()) {
-                        Text("These were created before it stopped, and are still in your ArcGIS account:", Modifier.padding(top = 8.dp))
-                        s.items.forEach { Text("${it.type}: ${it.title} (${it.id})", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall) }
+        is InAppPublish.State.Failed -> {
+            // Without a copy in Downloads, a failed or cancelled publish would leave the user nothing to retry with.
+            var copy by remember(s) { mutableStateOf<String?>(null) }
+            val scope = rememberCoroutineScope()
+            AlertDialog(
+                onDismissRequest = { publish.dismiss() },
+                title = { Text(if (s.cancelled) "Publish cancelled" else "Couldn't publish") },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        Text(s.message)
+                        if (s.items.isNotEmpty()) {
+                            Text("These were created before it stopped, and are still in your ArcGIS account:", Modifier.padding(top = 8.dp))
+                            s.items.forEach { Text("${it.type}: ${it.title} (${it.id})", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall) }
+                        }
+                        copy?.let { Text(it, Modifier.padding(top = 8.dp)) }
                     }
-                }
-            },
-            confirmButton = { TextButton(onClick = { publish.dismiss() }) { Text("Close") } },
-        )
+                },
+                confirmButton = { TextButton(onClick = { publish.dismiss() }) { Text("Close") } },
+                dismissButton = {
+                    if (publish.canSaveCopy()) TextButton(onClick = {
+                        scope.launch { copy = publish.saveCopy()?.let { "Saved $it to Downloads." } ?: "Couldn't save a copy." }
+                    }) { Text("Save a copy") }
+                },
+            )
+        }
     }
 }

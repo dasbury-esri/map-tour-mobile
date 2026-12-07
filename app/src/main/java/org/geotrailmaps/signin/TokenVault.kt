@@ -37,6 +37,11 @@ class TokenVault(context: Context) {
         putLong("refreshExpiresAt", refreshExpiresAt ?: Long.MAX_VALUE)
     }
 
+    /** The signed-in user's name from their profile, once fetched. */
+    fun displayName(): String? = prefs.getString("displayName", null)
+
+    fun saveDisplayName(name: String?) = prefs.edit { if (name == null) remove("displayName") else putString("displayName", name) }
+
     fun clear() = prefs.edit { clear() }
 
     class Pending(val verifier: String, val state: String, val portal: String)

@@ -684,17 +684,17 @@ private fun MapContent(
         if (!written) showMessage(failed)
     }
 
-    fun exportTrip(name: String, features: List<Feature>, includeMap: Boolean, wholeMap: Boolean, publish: Boolean, smooth: Boolean, failed: String) = scope.launch {
+    fun exportTrip(name: String, features: List<Feature>, includeMap: Boolean, wholeMap: Boolean, publish: Boolean, smooth: Boolean, saveCopy: Boolean, failed: String) = scope.launch {
         val publisher = (context.applicationContext as org.geotrailmaps.App).inAppPublish
         // The background service starts now, while the tap is still on screen: Android refuses it once the user has left,
         // and drawing the map's picture takes long enough for that.
-        if (publish) publisher.prepare()
+        val ticket = if (publish) publisher.prepare() else null
         var handedOver = false
         val pdf = if (includeMap && !entry.offMap) session.library.pdfFile(entry.id) else null
         // The map's picture (for a web map layer) is drawn off the main thread, and left out with a note if it can't be.
         val pictureFile = runCatching { File.createTempFile("map-picture", ".jpg", context.cacheDir) }.getOrNull()
         if (pictureFile == null) {
-            if (publish) publisher.abort(failed)
+            publisher.abort(ticket, failed)
             showMessage(failed)
             return@launch
         }
@@ -711,21 +711,21 @@ private fun MapContent(
                 picture = drawn?.first
                 note = if (drawn == null) NoMapPicture.RENDER_FAILED else drawn.second
             }
-            val result = exportTripBundle(context, name, features, title, pdf, picture)
+            val result = exportTripBundle(context, name, features, title, pdf, picture, save = saveCopy)
             if (result == null) showMessage(failed) else {
                 // Saved to Downloads: ask what next. Without a Downloads copy there is only the share sheet.
                 if (publish) {
-                    // Chosen in the Download dialog: straight to publishing, no second dialog.
-                    publisher.start(result.export.file, smooth)
+                    // Chosen in the Publish tour dialog: straight to publishing, no second dialog.
+                    publisher.start(result.export.file, smooth, ticket, alreadySaved = result.savedAs != null)
                     handedOver = true
-                    result.savedAs?.let { showMessage("Saved $it to Downloads.") }
+                    if (saveCopy) showMessage(result.savedAs?.let { "Saved $it to Downloads." } ?: "Couldn't save a copy to Downloads.")
                 } else if (result.savedAs == null) shareExport(context, result.export) else savedTrip = result.savedAs to result.export
                 note?.let { showMessage(it.message, SnackbarDuration.Long) }
             }
         } finally {
             pictureFile.delete()
             // A failed export, or leaving the map while it was drawn, must not leave the publish waiting for ever.
-            if (publish && !handedOver) publisher.abort("The trip couldn't be prepared, so nothing was published. Try Download trip… again.")
+            if (publish && !handedOver) publisher.abort(ticket, "The tour couldn't be prepared, so nothing was published. Try Publish tour… again.")
         }
     }
 
@@ -1526,7 +1526,7 @@ private fun MapContent(
     if (namingTrip) {
         val zone = remember { java.time.ZoneId.systemDefault() }
         RenameDialog(
-            title = "Name this trip",
+            title = "Name this tour",
             initial = tripTitle ?: TripSelection.defaultName(session.features, zone, java.util.Locale.getDefault()),
             onRename = { settings.setTripTitle(entry.id, it); tripTitle = it; namingTrip = false },
             onDismiss = { namingTrip = false },
@@ -1541,17 +1541,17 @@ private fun MapContent(
         val signedIn = app.signIn.state.collectAsState().value is org.geotrailmaps.signin.SignIn.State.SignedIn
         AlertDialog(
             onDismissRequest = { savedTrip = null; termuxNote = null },
-            title = { Text("Trip saved") },
+            title = { Text("Tour saved") },
             text = {
                 Column {
                     Text("Saved $savedAs to Downloads.")
                     Text(
-                        if (signedIn) "\"Publish to ArcGIS\" makes a draft story and a web map (with the track smoothed) in your account. It carries on if you switch apps."
+                        if (signedIn) "\"Publish to ArcGIS\" makes a draft story and a web map (with the track tidied) in your account. It carries on if you switch apps."
                         else "To publish from PathCast, sign in first: Settings → ArcGIS → Sign in.",
                         Modifier.padding(top = 8.dp),
                     )
                     termuxNote?.let { Text(it, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error) }
-                    TextButton(enabled = signedIn, onClick = { app.inAppPublish.start(export.file); savedTrip = null; termuxNote = null }) { Text("Publish to ArcGIS") }
+                    TextButton(enabled = signedIn, onClick = { app.inAppPublish.start(export.file, alreadySaved = true); savedTrip = null; termuxNote = null }) { Text("Publish to ArcGIS") }
                     if (TermuxHandoff.installed(context)) TextButton(onClick = {
                         if (!TermuxHandoff.hasPermission(context)) termuxPermission.launch(TermuxHandoff.PERMISSION)
                         else { termuxNote = TermuxHandoff.publish(context, savedAs); if (termuxNote == null) savedTrip = null }
@@ -1569,12 +1569,12 @@ private fun MapContent(
             defaultName = remember { tripTitle ?: TripSelection.defaultName(session.features, zone, java.util.Locale.getDefault()) },
             features = session.features,
             layers = session.layers,
-            title = "Download trip",
+            title = "Publish tour",
             onDownload = { _, _, _ -> },
             onDismiss = { exportingTrip = false },
-            onDownloadTrip = { name, chosen, includeMap, wholeMap, publish, smooth ->
+            onDownloadTrip = { name, chosen, includeMap, wholeMap, publish, smooth, saveCopy ->
                 exportingTrip = false
-                exportTrip(name, chosen, includeMap, wholeMap, publish, smooth, "Couldn't export the trip. Storage may be full.")
+                exportTrip(name, chosen, includeMap, wholeMap, publish, smooth, saveCopy, "Couldn't export the tour. Storage may be full.")
             },
             canPublish = (context.applicationContext as org.geotrailmaps.App).signIn.state.collectAsState().value is org.geotrailmaps.signin.SignIn.State.SignedIn,
             tripOnly = true,
@@ -1596,9 +1596,9 @@ private fun MapMenu(
     onSavePdf: () -> Unit,
     onZoomToMap: () -> Unit,
     onExport: () -> Unit,
-    /** PathCast: "Download trip…", a trip bundle for the publisher. */
+    /** PathCast: "Publish tour…": a trip bundle, published or saved. */
     onExportTrip: (() -> Unit)? = null,
-    /** PathCast: "Name this trip…", its title for Download trip and the story. */
+    /** PathCast: "Name this tour…", its title for Publish tour and the story. */
     onNameTrip: (() -> Unit)? = null,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -1608,8 +1608,8 @@ private fun MapMenu(
             if (hasPdf) DropdownMenuItem(text = { Text("Zoom to whole map") }, onClick = { open = false; onZoomToMap() })
             else DropdownMenuItem(text = { Text("Zoom to features") }, enabled = canZoomToFeatures, onClick = { open = false; onZoomToFeatures() })
             DropdownMenuItem(text = { Text("Import GPX / KML…") }, enabled = canImport, onClick = { open = false; onImport() })
-            if (onNameTrip != null) DropdownMenuItem(text = { Text("Name this trip…") }, onClick = { open = false; onNameTrip() })
-            if (onExportTrip != null) DropdownMenuItem(text = { Text("Download trip…") }, enabled = canExport, onClick = { open = false; onExportTrip() })
+            if (onNameTrip != null) DropdownMenuItem(text = { Text("Name this tour…") }, onClick = { open = false; onNameTrip() })
+            if (onExportTrip != null) DropdownMenuItem(text = { Text("Publish tour…") }, enabled = canExport, onClick = { open = false; onExportTrip() })
             DropdownMenuItem(text = { Text("Download features…") }, enabled = canExport, onClick = { open = false; onExport() })
             if (hasPdf) DropdownMenuItem(text = { Text("Export PDF…") }, onClick = { open = false; onSavePdf() })
         }
@@ -1787,7 +1787,7 @@ private fun MapTopBar(
         title = {
             Column(Modifier.clickable(onClick = onTitleClick)) {
                 Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (subtitle != null) Text("Trip: $subtitle", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (subtitle != null) Text("Tour: $subtitle", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         },
         navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
