@@ -55,7 +55,9 @@ chose another), over HTTPS:
 - each place's name, description and position;
 - the places' photos **as they are**, with their alt text and credit. If a photo file contains location, date or
   camera details, those are uploaded with it;
-- the track's line (smoothed, if that option is on) and its name, without recording times;
+- the track's line (smoothed, if that option is on), without the time of each point, and its name. The name PathCast
+  gives a recording is its date and start time, so unless you rename the track, that is sent (it also goes into the
+  web map);
 - the picture of the field map, if you included the map. The map's PDF is not uploaded;
 - your sign-in token, to authorise the upload.
 
