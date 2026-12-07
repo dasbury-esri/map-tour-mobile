@@ -1,9 +1,13 @@
 package org.geotrailmaps.ui.map
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -15,13 +19,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import org.geotrailmaps.publish.InAppPublish
 
@@ -30,12 +33,13 @@ import org.geotrailmaps.publish.InAppPublish
 fun PublishProgressDialog(publish: InAppPublish) {
     val state by publish.state.collectAsState()
     val context = LocalContext.current
-    val view = LocalView.current
     val running = state is InAppPublish.State.Running
-    // The phone's screen stays on while it publishes: a locked phone may stop the app.
-    DisposableEffect(running) {
-        view.keepScreenOn = running
-        onDispose { view.keepScreenOn = false }
+    // Without notifications the publish still runs in the background, but says nothing when it ends: ask once it starts.
+    val askToNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(running) {
+        if (running && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            askToNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
     when (val s = state) {
         InAppPublish.State.Idle -> Unit
@@ -44,7 +48,7 @@ fun PublishProgressDialog(publish: InAppPublish) {
             title = { Text("Publishing to ArcGIS") },
             text = {
                 Column {
-                    Text("Keep PathCast open until this finishes. Photos and the map picture can take a few minutes.")
+                    Text("You can switch to another app or lock the phone; a notification says when it is done.")
                     LinearProgressIndicator(Modifier.padding(top = 12.dp))
                     Text(s.log.lines().takeLast(8).joinToString("\n"), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodySmall)
                 }

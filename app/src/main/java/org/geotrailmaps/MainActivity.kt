@@ -54,6 +54,7 @@ import org.geotrailmaps.ui.MapListScreen
 import org.geotrailmaps.ui.SettingsScreen
 import org.geotrailmaps.ui.TracksScreen
 import org.geotrailmaps.ui.map.MapScreen
+import org.geotrailmaps.ui.map.PublishProgressDialog
 import org.geotrailmaps.ui.map.STALE_FIX_SECONDS
 import org.geotrailmaps.ui.theme.AppTheme
 
@@ -86,7 +87,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) handleIntent(intent)
         // The root Surface gives every screen the theme's background and text colours.
-        setContent { AppTheme { Surface { AppRoot(application as App, incoming) } } }
+        setContent {
+            AppTheme {
+                Surface {
+                    AppRoot(application as App, incoming)
+                    // PathCast: publishing carries on in the background, so its progress and result show on any screen.
+                    PublishProgressDialog((application as App).inAppPublish)
+                }
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

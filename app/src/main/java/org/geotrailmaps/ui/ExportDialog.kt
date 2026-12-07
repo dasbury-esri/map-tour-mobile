@@ -174,7 +174,7 @@ fun ExportDialog(
                                 Text("Smooth the track (evens out GPS jitter)", style = MaterialTheme.typography.bodyMedium)
                             }
                             if (canPublish && publish) Text(
-                                "Makes a private draft story and web map in your ArcGIS account. Keep PathCast open while it runs.",
+                                "Makes a private draft story and web map in your ArcGIS account. It carries on if you switch apps or lock the phone.",
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }

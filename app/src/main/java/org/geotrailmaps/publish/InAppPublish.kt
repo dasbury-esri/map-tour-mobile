@@ -1,6 +1,8 @@
 package org.geotrailmaps.publish
 
+import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
 import kotlinx.coroutines.CoroutineScope
@@ -18,8 +20,8 @@ import java.io.File
 
 /**
  * PathCast: publishes a trip zip to ArcGIS from inside the app (docs/decisions/ADR-004). The publisher is the
- * project's Python code, run by Chaquopy; the access token comes from [SignIn]. Runs in the app's own scope, so it
- * goes on if the dialog is closed, but not if Android stops the app: the dialog asks the user to keep PathCast open.
+ * project's Python code, run by Chaquopy; the access token comes from [SignIn]. Runs in the app's own scope, and
+ * [PublishService] keeps the app running meanwhile, so the user can switch apps or lock the phone.
  * Seen working on a phone 2026-12-07 (build .21: four places with photos and a map picture, under 10 seconds).
  */
 class InAppPublish(private val context: Context, private val signIn: SignIn) {
@@ -47,13 +49,18 @@ class InAppPublish(private val context: Context, private val signIn: SignIn) {
 
     /** Closes the result. A run in progress is not stopped. */
     fun dismiss() {
-        if (!isRunning()) _state.value = State.Idle
+        if (isRunning()) return
+        _state.value = State.Idle
+        context.getSystemService(NotificationManager::class.java).cancel(PublishService.RESULT_ID)
     }
 
     /** [smooth] draws the track smoothed in the web map; the trip bundle and its places keep the GPS positions. */
     fun start(zip: File, smooth: Boolean = true) {
         if (isRunning()) return
         _state.value = State.Running("Signing in…")
+        context.getSystemService(NotificationManager::class.java).cancel(PublishService.RESULT_ID)
+        // Android refuses to start the service if the app is already in the background; publish anyway, unprotected.
+        runCatching { context.startForegroundService(Intent(context, PublishService::class.java)) }
         scope.launch { publish(zip, smooth) }
     }
 

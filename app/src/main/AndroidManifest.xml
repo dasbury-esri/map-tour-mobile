@@ -7,6 +7,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- PathCast: publishing goes on in a foreground service, with the screen off if need be. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Only for the optional background map (OpenStreetMap, satellite or user-added tiles). -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
@@ -63,6 +66,11 @@
             android:name=".track.RecordingService"
             android:exported="false"
             android:foregroundServiceType="location" />
+
+        <service
+            android:name=".publish.PublishService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <!-- Renders PDFs in a process with no permissions and no access to the app's files. -->
         <service

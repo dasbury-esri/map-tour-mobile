@@ -50,8 +50,11 @@ Written from the owner's field tests; if a screen has moved, fix it here.
   - Left out, with a message, for a map on an older datum or if the PDF can't be drawn.
 - **Publish from the app:** sign in once under **Settings → ArcGIS → Sign in** (your browser opens; PathCast never
   sees your password). Then in **Download trip…** tick **Publish to ArcGIS after downloading**, or use **Publish to
-  ArcGIS** in the "Trip saved" dialog. **Smooth the track** (on by default, from the build after `.23`) evens out GPS
-  jitter in the web map's line; places and the downloaded trip keep the GPS positions. Keep PathCast open while it runs. It makes a private draft story and a web map.
+  ArcGIS** in the "Trip saved" dialog. It makes a private draft story and a web map.
+  - From the build after `.23`: you can switch apps or lock the phone while it runs, and a notification says when it is
+    done (allow notifications when asked).
+  - From the build after `.23`: **Smooth the track** (on by default) evens out GPS jitter in the web map's line; places
+    and the downloaded trip keep the GPS positions.
   - The StoryMaps builder needs a bigger screen than a phone, so on a phone the result offers **Share link…** and
     **Copy link**: finish the story on a computer, signed in with the same account.
   - With no places, the story's Map Tour is empty over your track and map picture; add places or geotagged photos in

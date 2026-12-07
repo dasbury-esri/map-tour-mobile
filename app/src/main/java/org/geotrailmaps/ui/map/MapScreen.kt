@@ -1533,7 +1533,7 @@ private fun MapContent(
                 Column {
                     Text("Saved $savedAs to Downloads.")
                     Text(
-                        if (signedIn) "\"Publish to ArcGIS\" makes a draft story and a web map (with the track smoothed) in your account. Keep PathCast open while it runs."
+                        if (signedIn) "\"Publish to ArcGIS\" makes a draft story and a web map (with the track smoothed) in your account. It carries on if you switch apps."
                         else "To publish from PathCast, sign in first: Settings → ArcGIS → Sign in.",
                         Modifier.padding(top = 8.dp),
                     )
@@ -1549,7 +1549,6 @@ private fun MapContent(
             confirmButton = { TextButton(onClick = { savedTrip = null; termuxNote = null }) { Text("Close") } },
         )
     }
-    PublishProgressDialog((context.applicationContext as org.geotrailmaps.App).inAppPublish)
     // PathCast: the latest day's points and tracks, titled with its date; earlier days start unticked.
     if (exportingTrip) {
         val zone = remember { java.time.ZoneId.systemDefault() }
