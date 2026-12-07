@@ -126,7 +126,7 @@ fun PublishProgressDialog(publish: InAppPublish) {
                 },
                 confirmButton = { TextButton(onClick = { publish.dismiss() }) { Text("Close") } },
                 dismissButton = {
-                    if (publish.canSaveCopy()) TextButton(onClick = {
+                    if (copy == null && publish.canSaveCopy()) TextButton(onClick = {
                         scope.launch { copy = publish.saveCopy()?.let { "Saved $it to Downloads." } ?: "Couldn't save a copy." }
                     }) { Text("Save a copy") }
                 },

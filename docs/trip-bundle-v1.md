@@ -140,7 +140,7 @@ same place.
   `.trip.zip`: points become places (name → `title`, notes → `description`,
   time, photos with credit and alt text), recorded lines become tracks with
   their times, and drawn lines and areas become lines. The writer is
-  `app/src/main/java/org/geotrailmaps/data/TripBundle.kt`. **Download trip…**
+  `app/src/main/java/org/geotrailmaps/data/TripBundle.kt`. **Publish tour…**
   (in the map's ⋮ menu) offers to include the map: its PDF, and a picture of it (`map.jpg`, of the part of the map around the trip, at most about 8 million pixels, with its corners in `map.image`). The picture is left out, with a note, for a map on an older datum that the app can't shift, or if the PDF can't be drawn. Each CI build
   validates a sample from it with `scripts/validate_trip_bundle.py`
   (jsonschema), then reads it with the publisher.

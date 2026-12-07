@@ -36,7 +36,8 @@ To get fixes later: `cd map-tour-mobile`, then `git pull`.
 
 ## Each trip
 
-1. In PathCast: ⋮ → **Download trip…**, keep **Include the map** ticked, and download. The zip lands in Downloads.
+1. In PathCast: ⋮ → **Publish tour…**, untick **Publish to ArcGIS**, keep **Include the map** ticked, and tap
+   **Download**. The zip lands in Downloads.
 2. In Termux, check it is visible, then publish. Replace `<name>` with the zip's name:
    ```
    cd map-tour-mobile
@@ -57,7 +58,7 @@ a track gets a story with an empty Map Tour over the track (add places or geotag
 
 ## The "Publish in Termux" button (demo step, not yet tried)
 
-After **Download trip…**, PathCast saves the zip in Downloads and asks what next: **Publish in Termux**, **Share…**
+After **Publish tour…** with publishing unticked (**Download**), PathCast saves the zip in Downloads and asks what next: **Publish in Termux**, **Share…**
 or **Close**. The button asks Termux to run the same command as above on that zip, in a new Termux session, with a
 new `~/trips/<name>-<number>` folder each time; you type the ArcGIS username and password there. It is written
 from Termux's RUN_COMMAND wiki page and has not been run on a phone, so expect to adjust it. It needs:
@@ -92,3 +93,11 @@ from Termux's RUN_COMMAND wiki page and has not been run on a phone, so expect t
   sign-in. An account that signs in only through an enterprise or social login is not supported yet.
 - Nothing is uploaded until the command runs.
 - The password is typed into Termux. On a shared device, run `python3 publisher/run.py signout` afterwards.
+
+**Update the publisher in Termux** before using the button with a build newer than `.24`: it passes
+`--remove-stops`, which an older copy refuses ("unrecognized arguments").
+
+```
+# in Termux on the phone
+cd ~/map-tour-mobile && git pull --ff-only
+```
