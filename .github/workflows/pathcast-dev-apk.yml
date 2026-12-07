@@ -104,11 +104,25 @@ jobs:
           # On failure, repeat the end of Gradle's output as an error annotation: annotations
           # can be read through the public API, logs only when signed in.
           set -o pipefail
-          if ! ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease \
+          build() {
+            ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease \
               -PgeoTrailMaps.releaseVersionCode="$VERSION_CODE" \
-              -PgeoTrailMaps.releaseVersionName="$VERSION_NAME" 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
+              -PgeoTrailMaps.releaseVersionName="$VERSION_NAME" 2>&1 | tee "$RUNNER_TEMP/gradle.log"
+          }
+          report() {
             tail -n 60 "$RUNNER_TEMP/gradle.log" | python3 -c 'import sys; t = sys.stdin.read()[-6000:]; print("::error title=Gradle build failed::" + t.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"))'
-            exit 1
+          }
+          if ! build; then
+            # Twice on 2026-12-07 Gradle could not download the Kotlin plugin, and a plain re-run passed.
+            # Retry once for that failure only; anything else (a compile or test failure) stops here.
+            if grep -q "could not resolve plugin artifact" "$RUNNER_TEMP/gradle.log"; then
+              echo "::warning title=Gradle could not download a plugin::Trying once more in 60 seconds."
+              sleep 60
+              build || { report; exit 1; }
+            else
+              report
+              exit 1
+            fi
           fi
 
       - name: Check the app's trip bundle with jsonschema and the publisher
