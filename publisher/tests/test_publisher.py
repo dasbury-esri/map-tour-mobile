@@ -857,6 +857,19 @@ class TripBundle(unittest.TestCase):
                 self.assertEqual(b.trip.lines[0].times, trip.lines[0].times)
                 self.assertEqual([p.id for p in b.trip.places], [p.id for p in trip.places])
 
+    def test_a_zip_loads_when_the_temp_folder_is_reached_through_a_symlink(self):
+        """Android's /data/data is a link to /data/user/0 (2026-12-07: "photo path ... escapes the bundle" in the app)."""
+        import os
+        from maptour_publisher.bundle import load_bundle, write_bundle
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "real").mkdir()
+            os.symlink(d / "real", d / "link")
+            write_bundle(self._trip(d), d / "w.trip.zip")
+            with mock.patch.object(tempfile, "tempdir", str(d / "link")):
+                b = load_bundle(d / "w.trip.zip")
+            self.assertEqual(b.trip.places[0].photos[0].read_bytes(), (d / "a.jpg").read_bytes())
+
     def test_ids_are_stable_across_exports(self):
         from maptour_publisher.bundle import write_bundle
         with tempfile.TemporaryDirectory() as d:

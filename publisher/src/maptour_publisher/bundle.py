@@ -208,7 +208,9 @@ def load_bundle(path: Path) -> Bundle:
     if path.is_dir():
         root = path.resolve()
     else:
-        root = Path(tempfile.mkdtemp(prefix="trip-bundle-"))
+        # Resolved, like the photo paths read from the bundle: on Android the temp folder is reached through a link
+        # (/data/data -> /data/user/0), and a path that is not resolved looks like it is outside the bundle.
+        root = Path(tempfile.mkdtemp(prefix="trip-bundle-")).resolve()
         atexit.register(shutil.rmtree, root, True)
         with zipfile.ZipFile(path) as z:
             for info in z.infolist():
