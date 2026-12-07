@@ -72,7 +72,7 @@ class App : Application() {
     val tracker by lazy { LocationTracker(this) }
     /** PathCast: the ArcGIS sign-in (ADR-004). */
     val signIn by lazy { org.geotrailmaps.signin.SignIn(this) }
-    /** PathCast (spike/chaquopy): publishing from inside the app, with Python run by Chaquopy. */
+    /** PathCast: publishing from inside the app, with Python run by Chaquopy. */
     val inAppPublish by lazy { org.geotrailmaps.publish.InAppPublish(this, signIn) }
     val basemap by lazy { BasemapTiles(this) }
 }

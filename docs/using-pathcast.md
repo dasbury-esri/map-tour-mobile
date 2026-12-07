@@ -48,6 +48,13 @@ Written from the owner's field tests; if a screen has moved, fix it here.
     but softer, because the same number of pixels cover more ground. If the first is too tight,
     download and publish again with the second.
   - Left out, with a message, for a map on an older datum or if the PDF can't be drawn.
-- Publish with the publisher: `python3 publisher/run.py maptour <the .trip.zip> --out <new folder> --publish`
-  (see `publisher/README.md`). With no places, the story's Map Tour is empty over your track and map
-  picture, and you add places or geotagged photos in the builder; `--web-map-only` makes just the web map.
+- **Publish from the app:** sign in once under **Settings → ArcGIS → Sign in** (your browser opens; PathCast never
+  sees your password). Then in **Download trip…** tick **Publish to ArcGIS after downloading**, or use **Publish to
+  ArcGIS** in the "Trip saved" dialog. Keep PathCast open while it runs. It makes a private draft story and a web map.
+  - The StoryMaps builder needs a bigger screen than a phone, so on a phone the result offers **Share link…** and
+    **Copy link**: finish the story on a computer, signed in with the same account.
+  - With no places, the story's Map Tour is empty over your track and map picture; add places or geotagged photos in
+    the builder.
+- Or publish with the publisher on a computer or in Termux (`publisher/README.md`,
+  `docs/publish-from-the-phone.md`): `python3 publisher/run.py maptour <the .trip.zip> --out <new folder> --publish`;
+  `--web-map-only` makes just the web map.

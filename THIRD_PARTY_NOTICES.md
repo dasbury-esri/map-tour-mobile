@@ -27,6 +27,25 @@ redistributing these components. This summary does not replace those notices.
 Android's PDF renderer is provided by the operating system; this project does
 not bundle GDAL, QGIS, or QField libraries.
 
+## Python runtime (PathCast)
+
+PathCast runs its publisher inside the app, so the APK also carries a Python runtime. The license texts for
+Chaquopy, Python, libffi and bzip2 are in [licenses/Python-runtime.txt](licenses/Python-runtime.txt).
+
+| Components | Copyright holders / upstream | License |
+| --- | --- | --- |
+| Chaquopy 17.2.0 (Python for Android) | Chaquo Ltd and contributors; https://github.com/chaquo/chaquopy | MIT |
+| CPython 3.12 and its standard library | Python Software Foundation and contributors; https://www.python.org | PSF License Agreement |
+| OpenSSL 3.5 | The OpenSSL Project Authors; https://www.openssl.org | Apache-2.0 |
+| SQLite | Public domain; https://www.sqlite.org | Public domain |
+| libffi | Anthony Green, Red Hat, Inc. and others; https://github.com/libffi/libffi | MIT |
+| bzip2 | Julian R Seward; https://sourceware.org/bzip2/ | bzip2 license (BSD-style) |
+| liblzma (XZ Utils) | Lasse Collin and contributors; https://tukaani.org/xz/ | Public domain / 0BSD |
+| CA certificate bundle (`cacert.pem`) | Mozilla, via the certifi project; https://github.com/certifi/python-certifi | MPL-2.0 |
+
+Python's standard library includes further third-party code, listed with its licenses at
+https://docs.python.org/3.12/license.html.
+
 ## Build and test components
 
 The checked-in Gradle wrapper scripts and `gradle/wrapper/gradle-wrapper.jar`

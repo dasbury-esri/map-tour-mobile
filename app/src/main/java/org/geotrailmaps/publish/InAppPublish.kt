@@ -20,7 +20,7 @@ import java.io.File
  * PathCast: publishes a trip zip to ArcGIS from inside the app (docs/decisions/ADR-004). The publisher is the
  * project's Python code, run by Chaquopy; the access token comes from [SignIn]. Runs in the app's own scope, so it
  * goes on if the dialog is closed, but not if Android stops the app: the dialog asks the user to keep PathCast open.
- * Written on the spike/chaquopy branch; not yet tried on a phone.
+ * Seen working on a phone 2026-12-07 (build .21: four places with photos and a map picture, under 10 seconds).
  */
 class InAppPublish(private val context: Context, private val signIn: SignIn) {
     class Item(val type: String, val id: String, val title: String)

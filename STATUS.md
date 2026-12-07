@@ -7,11 +7,11 @@ confidential: false
 state: active
 health: green
 priority: 0
-next_action: "Owner: trigger a build; try Name this trip and check the title in Download trip; try docs/publish-from-the-phone.md in Termux before Monday; pick Monday's demo (screenshots of the real app plus Termux, or a live Termux publish). Then: AI alt text, open exporters."
-updated: 2026-12-03
+next_action: "Owner: build main once GitHub Actions is back and install it; delete the test stories and web maps. Then: privacy policy for sign-in and uploads, AI alt text, open exporters."
+updated: 2026-12-07
 extra:
   agents: [copilot-enterprise, claude]
-  phase: S3 publisher maptour — first real run
+  phase: in-app publish to ArcGIS StoryMaps working
 ---
 
 # Map Tour Mobile
@@ -26,41 +26,16 @@ Terria). Design: `docs/decisions/ADR-002-architecture.md`.
 
 ## Current state
 
-The fork exists on GitHub as `dasbury-esri/map-tour-mobile` and its `main`
-matches upstream Geo Trail Maps v0.9.17, plus the project-tracking scaffold
-(this file, agent rules, hooks, ADR-001 and ADR-002). The owner's hand-built
-two-place guided tour (`e47625fe3aa44c9dbcd587c2020f52f9`, public) is captured
-as S1 fixtures in `publisher/tests/fixtures/s1-guided-tour-2026-12-03/`, with
-notes on how the story stores places, photos and points. That tour uses the
-default basemap, so how a tour refers to a web map basemap is still unknown.
-The publisher's `maptour` command (`publisher/`, standard-library Python) is
-built. It turns a GPX file plus photos into a private draft StoryMap with a
-guided tour, and a web map that shows the track. Photos that match no
-waypoint become places of their own, so a track-only GPX (the owner's
-Chamberlain Creek Falls Loop export) works. The tour's web map basemap
-reference is confirmed against the builder (S1b fixture). Optional `--smooth-track`
-(scaled to match ArcGIS Pro's PAEK tolerance, checked on one track) and
-`--move` (place a photo point at given coordinates or at a track time) were
-added on the owner's request. The owner's first real publish (2026-12-03) made a
-story and web map, but the track layer failed to load in Map Viewer and the
-draft's "Open Story" button did nothing. Both causes were found and fixed in
-publisher 0.2.0. The owner's 0.2.0 run showed the track in Map Viewer and in
-the story; the tour then opened zoomed far out. 0.3.0 adds an opening view
-fitted to the trip (no closer than about 1:10,000) and the two settings the
-builder adds when it publishes. The owner's 0.3.0 run confirmed both: the
-draft's item page offers only Edit Story, and the tour settles at about
-1:10,000 on the place. 0.4.0 remembers the sign-in (username and token, never
-the password) between runs. The trip bundle format (v1), shared by the app and the
-publisher, is written down in `docs/trip-bundle-v1.md` and
-`schema/trip-bundle/`; the publisher's `trip` command writes bundles and
-`maptour` reads them. Both schemas were checked with the third-party
-`jsonschema` package (2026-12-03). Owner decisions, 2026-12-03: the app's
-working name is **PathCast**; the repo stays in `dasbury-esri` until after the
-planning session the week of 2026-12-07; each place gets a title and a
-description, and photo alt text should be AI-generated as in the StoryMaps
-builder. Its tests compare the
-generated story with the S1 fixture and run the upload against a fake server;
-it has not yet been run against ArcGIS Online. No app code has been written.
+As of 2026-12-07. **PathCast** (the working name) records a track and places with photos on an imported GeoPDF and
+publishes the trip as a private draft ArcGIS StoryMaps Map Tour with a web map, **from inside the app**: seen on the
+owner's phone with build `.21` (four places with photos and a map picture, under 10 seconds; the story opened in the
+builder on a computer). The app signs in with OAuth PKCE (ADR-004, proposed) and runs the project's Python publisher
+through Chaquopy. The same publisher also runs from a computer or Termux. `main` carries the in-app publish since the
+merge `7e8169a`, which was made during a GitHub Actions outage: **`main` has not been built since**. Not yet done: an
+organisation or social sign-in completed, a long publish with the app in the background, a privacy policy that
+mentions sign-in and uploads, AI alt text, open exporters. Open owner decisions: the permanent app name, package and
+icon; whether the repo moves out of `dasbury-esri`; older logs that name personal machines. The ranked list is
+`docs/backlog.md`. The trip bundle format (v1) shared by app and publisher is `docs/trip-bundle-v1.md`.
 
 The workspace prompt files `session-log.prompt.md` and `update-status.prompt.md`
 were migrated to two skills under `.agents/skills/` for Copilot Agent Host.
@@ -97,9 +72,12 @@ Monday 2026-12-07.
 - [ ] Work-machine clone: set the repo-local noreply identity and run `scripts/install-hooks.sh`; owner decides whether to rewrite the five commits that carry the work email
 - [ ] S0: owner adds the work-registry row and the hybrid-row note from an approved surface
 - [ ] S1 follow-ups (optional): a tour with a web map basemap; a data-driven tour; the owner-only draft resource
-- [ ] S2: trip bundle schema; photo points and bundle export in the app; own applicationId, signing key and release workflow; owner picks the display name
-- [ ] S3: first real `maptour --publish` run checked in the builder; then `pretrip` (media layer), then `--data-driven`
+- [x] S2: trip bundle schema; photo points and bundle export in the app; dev applicationId, signing key and release workflow
+- [ ] Owner picks the permanent display name, package and icon
+- [x] S3: publish checked in the builder; the map picture as a media layer
+- [ ] `--data-driven`
 - [ ] S4: open exporters — StoryMapJS, MapLibre storymap, Terria; GeoStory/Odyssey assessment note
-- [ ] S5 (later): in-app upload with OAuth PKCE; GeoTIFF in the app; iOS assessment
+- [x] S5 (part): in-app upload with OAuth PKCE (2026-12-07)
+- [ ] GeoTIFF in the app; iOS assessment
 
 See `session-logs/` for what actually happened in each session.

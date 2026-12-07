@@ -1,7 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
-    // SPIKE (branch spike/chaquopy): can the publisher run inside the app? Not for main until decided.
+    // PathCast: Chaquopy runs the project's Python publisher inside the app (publish/InAppPublish.kt).
     alias(libs.plugins.chaquopy)
 }
 
@@ -36,7 +36,7 @@ android {
         targetSdk = 37
         versionCode = releaseVersionCode.map { it.toInt() }.getOrElse(34)
         versionName = releaseVersionName.getOrElse("0.9.17")
-        // The phone is arm64; one ABI keeps the size measurement to one number.
+        // PathCast: Python is native code, so each ABI adds about 22 MB. Phones are arm64; add "x86_64" for an emulator.
         ndk { abiFilters += "arm64-v8a" }
     }
 
@@ -106,7 +106,7 @@ abstract class CopyLegalNotices : DefaultTask() {
 }
 
 val copyLegalNotices = tasks.register<CopyLegalNotices>("copyLegalNotices") {
-    notices.from(rootProject.files("LICENSE", "THIRD_PARTY_NOTICES.md", "licenses/Apache-2.0.txt"))
+    notices.from(rootProject.files("LICENSE", "THIRD_PARTY_NOTICES.md", "licenses/Apache-2.0.txt", "licenses/Python-runtime.txt"))
 }
 androidComponents {
     onVariants { variant ->

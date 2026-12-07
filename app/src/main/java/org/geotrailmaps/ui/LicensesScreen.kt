@@ -39,6 +39,7 @@ private val documents = listOf(
     "Geo Trail Maps license (MIT)" to "LICENSE",
     "Third-party notices" to "THIRD_PARTY_NOTICES.md",
     "Apache License 2.0" to "Apache-2.0.txt",
+    "Python, Chaquopy, libffi and bzip2 licenses" to "Python-runtime.txt",
 )
 
 @OptIn(ExperimentalMaterial3Api::class)

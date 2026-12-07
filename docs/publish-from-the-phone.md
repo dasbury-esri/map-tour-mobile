@@ -1,8 +1,10 @@
-# Publishing from the phone (today: with Termux)
+# Publishing from the phone with Termux
+
+**PathCast now publishes by itself** (2026-12-07): see "Publish from the app" in `docs/using-pathcast.md`. This page
+is the fallback that runs the same publisher in Termux.
 
 PathCast records the trip and writes the `.trip.zip`; [Termux](https://termux.dev) runs the publisher on the same
-phone and creates the web map and the story in ArcGIS Online. It is a terminal command, not yet a button in
-PathCast. The publisher (`publisher/`) is plain Python 3.10 or later with only the standard library, so there is
+phone and creates the web map and the story in ArcGIS Online. It is a terminal command. The publisher (`publisher/`) is plain Python 3.10 or later with only the standard library, so there is
 nothing to build.
 
 **Status:** worked on 2026-12-06, on the owner's GrapheneOS phone (in the owner profile, Python 3.14 in Termux): a

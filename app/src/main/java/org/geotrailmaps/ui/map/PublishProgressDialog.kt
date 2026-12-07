@@ -25,7 +25,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import org.geotrailmaps.publish.InAppPublish
 
-/** PathCast (spike/chaquopy): progress and result of publishing from inside the app. Shows nothing when idle. */
+/** PathCast: progress and result of publishing from inside the app. Shows nothing when idle. */
 @Composable
 fun PublishProgressDialog(publish: InAppPublish) {
     val state by publish.state.collectAsState()
