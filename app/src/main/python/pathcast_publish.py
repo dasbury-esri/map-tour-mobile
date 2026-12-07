@@ -60,7 +60,7 @@ def progress():
 
 
 def publish(zip_path, out_dir, token, portal, smooth_m=0):
-    """Publish the trip zip. smooth_m > 0 smooths the drawn track (the publisher's --smooth-track). Returns JSON text: {"rc": 0 or more, "published": the publisher's published.json or null,
+    """Publish the trip zip. smooth_m > 0 tidies the drawn track (the publisher's --smooth-track and --remove-stops). Returns JSON text: {"rc": 0 or more, "published": the publisher's published.json or null,
     "error": the last line starting 'error:' or null}. The publisher's own refusal or failure is rc != 0, not an exception."""
     from maptour_publisher import arcgis_rest, cli
 
@@ -90,7 +90,7 @@ def publish(zip_path, out_dir, token, portal, smooth_m=0):
             try:
                 args = ["maptour", str(zip_path), "--out", str(out_dir), "--publish", "--portal", portal]
                 if smooth_m > 0:
-                    args += ["--smooth-track", str(smooth_m)]
+                    args += ["--smooth-track", str(smooth_m), "--remove-stops"]
                 rc = cli.main(args)
             except SystemExit as e:  # the argument parser exits instead of returning
                 rc = e.code if isinstance(e.code, int) else 2

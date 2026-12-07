@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .exif import read_photo_info
-from .geom import smooth_line
+from .geom import collapse_stops, smooth_line
 from .mapimage import MapImage, media_layer, resource_name
 from .trip import Trip
 
@@ -96,7 +96,7 @@ def _paragraphs(description: str) -> list[str]:
 
 def build_story(trip: Trip, *, title: str | None = None, byline: str = "",
                 webmap_item_id: str | None = None, include_track_webmap: bool = True,
-                smooth_m: float = 0, place_scale: int = 10000, photo_credit: str = "",
+                smooth_m: float = 0, remove_stops: bool = False, place_scale: int = 10000, photo_credit: str = "",
                 seed: int | None = None, map_image: MapImage | None = None,
                 allow_empty_tour: bool = False) -> StoryBuild:
     """Return the draft story, the optional track web map and the photo uploads.
@@ -198,7 +198,7 @@ def build_story(trip: Trip, *, title: str | None = None, byline: str = "",
         warnings.append("the map image is not used: an existing web map was given as the basemap")
         map_image = None
     if not basemap_item and include_track_webmap and (trip.lines or map_image is not None):
-        webmap = build_track_webmap(trip, title=f"{title} — track", smooth_m=smooth_m,
+        webmap = build_track_webmap(trip, title=f"{title} — track", smooth_m=smooth_m, remove_stops=remove_stops,
                                     min_scale=place_scale, map_image=map_image)
         if map_image is not None:
             webmap_media.append((map_image.path, resource_name(map_image)))
@@ -270,17 +270,29 @@ def initial_extent(trip: Trip, min_scale: int) -> dict:
             "xmax": round(cx + w / 2, 2), "ymax": round(cy + h / 2, 2)}
 
 
-def build_track_webmap(trip: Trip, *, title: str, smooth_m: float = 0,
+def drawn_segment(line, index: int, smooth_m: float, remove_stops: bool) -> list[tuple[float, float]]:
+    """Segment `index` of a line as it is to be drawn. Only recorded tracks are tidied: hand-drawn lines and areas
+    stay as drawn, and the trip itself is not changed."""
+    points = line.segments[index]
+    if line.kind != "track":
+        return points
+    if remove_stops:
+        points = collapse_stops(points, line.times[index] if index < len(line.times) else [])
+    return smooth_line(points, smooth_m)
+
+
+def build_track_webmap(trip: Trip, *, title: str, smooth_m: float = 0, remove_stops: bool = False,
                        min_scale: int = DEFAULT_PLACE_SCALE, map_image: MapImage | None = None) -> dict:
     """A web map with a topographic basemap and the trip's lines as a feature collection.
 
-    `smooth_m` > 0 smooths each drawn line (geom.smooth_line); places are not moved.
+    `smooth_m` > 0 smooths each recorded track (geom.smooth_line), and `remove_stops` first takes out the wander made
+    while standing still (geom.collapse_stops); places are not moved.
     """
     features = []
     for oid, ln in enumerate(trip.lines, start=1):
         features.append({
-            "geometry": {"paths": [[_to_web_mercator(x, y) for x, y in smooth_line(seg, smooth_m)]
-                                   for seg in ln.segments],
+            "geometry": {"paths": [[_to_web_mercator(x, y) for x, y in drawn_segment(ln, i, smooth_m, remove_stops)]
+                                   for i in range(len(ln.segments))],
                          "spatialReference": {"wkid": 102100, "latestWkid": 3857}},
             "attributes": {"OBJECTID": oid, "name": ln.name}})
     xmin, ymin, xmax, ymax = trip_extent(trip) if (trip.lines or trip.places) else (0, 0, 0, 0)

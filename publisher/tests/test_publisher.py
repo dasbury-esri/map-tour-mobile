@@ -1240,6 +1240,56 @@ class MissingTimeZoneDatabaseTest(unittest.TestCase):
         self.assertIn("--photo-tz", str(why.exception))
 
 
+
+class StandingStill(unittest.TestCase):
+    def line(self, offsets):
+        """(east metres, north metres, seconds) -> points and times."""
+        from maptour_publisher.trip import TrackLine
+        k = 111320 * math.cos(math.radians(37.8))
+        start = datetime(2026, 12, 5, 18, 0, tzinfo=timezone.utc)
+        points = [(-122.2 + e / k, 37.8 + n / 110950) for e, n, _ in offsets]
+        times = [start + timedelta(seconds=s) for *_, s in offsets]
+        return points, times, TrackLine("t", [points], [times])
+
+    # Walk east 60 m, stand for three minutes while GPS hops about, walk on.
+    STOP = ([(10 * i, 0, 7 * i) for i in range(7)]
+            + [(66, 7, 80), (59, -6, 120), (67, -5, 170), (60, 6, 230)]
+            + [(80 + 10 * i, 0, 245 + 7 * i) for i in range(5)])
+
+    def test_a_stop_becomes_one_point(self):
+        from maptour_publisher.geom import collapse_stops
+        points, times, _ = self.line(self.STOP)
+        out = collapse_stops(points, times)
+        self.assertLess(len(out), len(points) - 3)
+        self.assertEqual((out[0], out[-1]), (points[0], points[-1]))
+        self.assertLess(max(abs(y - 37.8) * 110950 for _, y in out), 3.0, "the hops north and south are gone")
+
+    def test_walking_slowly_is_not_a_stop(self):
+        from maptour_publisher.geom import collapse_stops
+        points, times, _ = self.line([(6 * i, 0, 10 * i) for i in range(20)])  # 0.6 m/s
+        self.assertEqual(collapse_stops(points, times), points)
+
+    def test_without_times_nothing_changes(self):
+        from maptour_publisher.geom import collapse_stops
+        points, _, _ = self.line(self.STOP)
+        self.assertEqual(collapse_stops(points, []), points)
+        self.assertEqual(collapse_stops(points, [None] * len(points)), points)
+
+    def test_a_stop_at_the_start_or_end_keeps_the_end_points(self):
+        from maptour_publisher.geom import collapse_stops
+        points, times, _ = self.line([(0, 0, 0), (6, 5, 60), (-5, 4, 120), (40, 0, 150), (80, 0, 180),
+                                      (86, 5, 240), (75, -4, 300)])
+        out = collapse_stops(points, times)
+        self.assertEqual((out[0], out[-1]), (points[0], points[-1]))
+        self.assertLess(len(out), len(points))
+
+    def test_only_recorded_tracks_are_tidied(self):
+        from maptour_publisher.story import drawn_segment
+        points, _, line = self.line(self.STOP)
+        self.assertNotEqual(drawn_segment(line, 0, 30, True), points)
+        line.kind = "line"
+        self.assertEqual(drawn_segment(line, 0, 30, True), points)
+
 if __name__ == "__main__":
     unittest.main()
 

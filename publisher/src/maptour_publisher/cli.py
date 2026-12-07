@@ -170,7 +170,7 @@ def cmd_maptour(args) -> int:
         print("The trip has no places: the story's Map Tour will have none, over the track, "
               "for you to add places or geotagged photos in the builder.")
     build = build_story(trip, title=args.title, byline=args.byline, webmap_item_id=webmap,
-                        include_track_webmap=not args.no_track, smooth_m=args.smooth_track,
+                        include_track_webmap=not args.no_track, smooth_m=args.smooth_track, remove_stops=args.remove_stops,
                         place_scale=args.place_scale, photo_credit=args.photo_credit,
                         map_image=None if args.no_map_image else args.map_image,
                         allow_empty_tour=True)
@@ -202,6 +202,7 @@ def cmd_maptour(args) -> int:
         "warnings": build.warnings,
         "basemap_webmap": args.webmap or ("generated" if build.webmap else None),
         "track_smoothing_m": args.smooth_track or None,
+        "track_stops_removed": args.remove_stops,
         "moves": args.move or [],
     }
     (out / "build.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -225,7 +226,7 @@ def _cmd_webmap_only(args, trip) -> int:
         return 2
     title = args.title or trip.title or "Trip"
     image = None if args.no_map_image else args.map_image
-    wm = build_track_webmap(trip, title=f"{title} — track", smooth_m=args.smooth_track,
+    wm = build_track_webmap(trip, title=f"{title} — track", smooth_m=args.smooth_track, remove_stops=args.remove_stops,
                             min_scale=args.place_scale, map_image=image)
     out.mkdir(parents=True, exist_ok=True)
     if image is not None:
@@ -463,6 +464,8 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--no-track", action="store_true", help="do not generate a track web map")
     sp.add_argument("--smooth-track", type=float, default=0, metavar="METRES",
                     help="smooth the drawn track over this many metres (e.g. 30); default: no smoothing")
+    sp.add_argument("--remove-stops", action="store_true",
+                    help="take the GPS wander made while standing still out of the drawn track (uses point times)")
     sp.add_argument("--photo-credit", default="", metavar="TEXT",
                     help='attribution for every photo that has none in the trip bundle, '
                          'e.g. "photo: Jane Doe"')
