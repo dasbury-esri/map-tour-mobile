@@ -75,9 +75,11 @@ class SignIn(private val context: Context) {
                         lock.withLock {
                             current = tokens
                             currentPortal = pending.portal
+                            vault.saveDisplayName(null) // it may be a different account
                             if (tokens.refreshToken != null) vault.save(pending.portal, name, tokens.refreshToken, tokens.refreshExpiresAt)
                         }
                         _state.value = State.SignedIn(name, pending.portal)
+                        fetchProfileName()
                     } catch (e: Exception) {
                         _state.value = State.Failed(e.message ?: e.javaClass.simpleName)
                     }
@@ -115,6 +117,20 @@ class SignIn(private val context: Context) {
                 // ArcGIS refused the refresh token (revoked or expired): sign in again.
                 signOutLocked("Your sign-in was refused. Sign in again: ${e.message}")
                 null
+            }
+        }
+    }
+
+    /** The name for crediting camera photos, or null when signed out or not yet fetched. */
+    fun profileName(): String? = if (_state.value is State.SignedIn) vault.displayName() else null
+
+    /** Fetches the profile's name if signed in and it isn't stored yet. Quiet on failure: it is tried again later. */
+    fun fetchProfileName() {
+        scope.launch {
+            if (vault.saved() == null || vault.displayName() != null) return@launch
+            runCatching {
+                val (token, portal) = accessToken() ?: return@launch
+                ArcGisOAuth.profileName(post(ArcGisOAuth.profileUrl(portal), ArcGisOAuth.profileRequest(token)))?.let(vault::saveDisplayName)
             }
         }
     }

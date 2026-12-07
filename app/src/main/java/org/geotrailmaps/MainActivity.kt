@@ -86,6 +86,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) handleIntent(intent)
+        // PathCast: have the profile's name ready for photo credits before a walk goes out of signal.
+        (application as App).signIn.fetchProfileName()
         // The root Surface gives every screen the theme's background and text colours.
         setContent {
             AppTheme {

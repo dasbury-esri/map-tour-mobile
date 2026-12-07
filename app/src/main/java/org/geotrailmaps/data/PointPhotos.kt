@@ -127,4 +127,9 @@ object PhotoStore {
     fun lastCredit(context: Context): String = prefs(context).getString("photoCredit", "") ?: ""
 
     fun setLastCredit(context: Context, credit: String) = prefs(context).edit().putString("photoCredit", credit).apply()
+
+    /** Whether camera photos are credited with the signed-in ArcGIS user's name (Settings → ArcGIS). */
+    fun creditsProfileName(context: Context): Boolean = prefs(context).getBoolean("creditProfileName", true)
+
+    fun setCreditsProfileName(context: Context, on: Boolean) = prefs(context).edit().putBoolean("creditProfileName", on).apply()
 }

@@ -46,6 +46,11 @@ the portal address, your username, and a renewal token, encrypted with a key hel
 include the encrypted token, but not the key needed to read it. **Sign out** deletes these from the phone; it does
 not cancel the token on the server.
 
+While you are signed in, PathCast also reads your name from your ArcGIS profile and credits photos you take in the
+app with it ("Photo: your name"; your username if the profile has no name). The credit is shown with the photo and
+goes wherever the photo goes, including a story you make public. You can edit it on each photo, or turn this off
+under **Settings → ArcGIS**. Photos picked from the gallery are given no credit.
+
 ## Publishing to ArcGIS (only when you ask)
 
 When you publish, PathCast sends the following to the ArcGIS portal you signed in to (ArcGIS Online unless you

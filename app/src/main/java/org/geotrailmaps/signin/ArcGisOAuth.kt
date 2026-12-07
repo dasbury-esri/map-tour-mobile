@@ -67,6 +67,24 @@ object ArcGisOAuth {
         "f" to "json",
     )
 
+    /** The signed-in user's own profile. */
+    fun profileUrl(portal: String) = portal.trim().trimEnd('/') + "/sharing/rest/community/self"
+
+    fun profileRequest(accessToken: String): String = form("token" to accessToken, "f" to "json")
+
+    /**
+     * The name to credit this user's photos with: first and last name, else the full name, else the username.
+     * Null if the answer is an error or names nobody.
+     */
+    fun profileName(json: Map<String, Any?>): String? {
+        if (json["error"] != null) return null
+        fun text(key: String) = (json[key] as? String)?.trim().orEmpty()
+        return listOf(text("firstName"), text("lastName")).filter { it.isNotEmpty() }.joinToString(" ")
+            .ifEmpty { text("fullName") }
+            .ifEmpty { text("username") }
+            .ifEmpty { null }
+    }
+
     private fun form(vararg pairs: Pair<String, String>) =
         pairs.joinToString("&") { (k, v) -> URLEncoder.encode(k, "UTF-8") + "=" + URLEncoder.encode(v, "UTF-8") }
 

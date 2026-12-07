@@ -17,6 +17,8 @@ Written from the owner's field tests; if a screen has moved, fix it here.
 
 - **Add a place:** **+ Add → Point**, or **+ Add → Photo** (opens the camera, makes a point
   at your position, and drops the point again if you cancel without a photo or text).
+- **Photo credit** (from the build after `.24`): a photo you take in PathCast is credited "Photo: your ArcGIS name"
+  while you're signed in (switch it off under **Settings → ArcGIS**). Gallery photos get no credit: type the right one.
 - A place's **name** is its title in the tour and its **description** its text.
   Up to 5 photos per place; add a credit and alt text under each.
 - **Marker style** (colour, icon) matters only on this map, not in a tour, so it is folded
