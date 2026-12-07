@@ -62,7 +62,7 @@ fun ExportDialog(
     /** Gets the name without extension. */
     onDownloadRaw: ((name: String) -> Unit)? = null,
     /** PathCast: offers "Trip", a trip bundle for the publisher; gets the name without extension and the chosen features. */
-    onDownloadTrip: ((name: String, features: List<Feature>, includeMap: Boolean) -> Unit)? = null,
+    onDownloadTrip: ((name: String, features: List<Feature>, includeMap: Boolean, wholeMap: Boolean) -> Unit)? = null,
     /** PathCast: size of the map's PDF, offered as "Include the map" in a trip; null when there is none. */
     mapPdfBytes: Long? = null,
     /** PathCast: only the trip format (with [onDownloadTrip]); the name is the trip's title too. */
@@ -76,6 +76,8 @@ fun ExportDialog(
     val raw = format == RAW && onDownloadRaw != null
     val trip = format == TRIP && onDownloadTrip != null
     var includeMap by rememberSaveable { mutableStateOf(true) }
+    // PathCast: the map's picture shows the area around the trip (sharper) unless the whole map is chosen (softer).
+    var wholeMap by rememberSaveable { mutableStateOf(false) }
     // The ones unticked, so a feature added while this is open (a track being recorded) is included.
     val unticked = remember { mutableStateMapOf<String, Boolean>().apply { initiallyUnticked.forEach { put(it, true) } } }
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
@@ -138,6 +140,24 @@ fun ExportDialog(
                         if (trip && mapPdfBytes != null) CheckRow(if (includeMap) ToggleableState.On else ToggleableState.Off, onClick = { includeMap = !includeMap }) {
                             Text("Include the map (PDF ${"%.1f".format(Locale.US, mapPdfBytes / 1_048_576.0)} MB, and a picture of it)", style = MaterialTheme.typography.bodyMedium)
                         }
+                        if (trip && mapPdfBytes != null && includeMap) {
+                            Text("Picture of the map, shown under the track:", style = MaterialTheme.typography.bodyMedium)
+                            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                                listOf(false to "Around the trip", true to "Whole map").forEachIndexed { i, (whole, label) ->
+                                    SegmentedButton(
+                                        selected = wholeMap == whole,
+                                        onClick = { wholeMap = whole },
+                                        shape = SegmentedButtonDefaults.itemShape(i, 2),
+                                        icon = {},
+                                    ) { Text(label, maxLines = 1) }
+                                }
+                            }
+                            Text(
+                                if (wholeMap) "All of the map, but softer: the same pixels cover more ground. Use it to see places far from your route."
+                                else "Sharp, but only the area around your route. If it's too tight, download again with Whole map.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
                         if (features.size > 1 && !raw) {
                             HorizontalDivider()
                             CheckRow(toggleState(picked, features.size), onClick = { setAll(features, picked < features.size) }) {
@@ -182,7 +202,7 @@ fun ExportDialog(
                 enabled = fileName.isNotEmpty() && (raw || picked > 0),
                 onClick = {
                     val chosen = features.filter { it.id !in unticked }
-                    if (raw) onDownloadRaw?.invoke(fileName) else if (trip) onDownloadTrip?.invoke(fileName, chosen, includeMap && mapPdfBytes != null) else onDownload(fileName, kml, chosen)
+                    if (raw) onDownloadRaw?.invoke(fileName) else if (trip) onDownloadTrip?.invoke(fileName, chosen, includeMap && mapPdfBytes != null, wholeMap) else onDownload(fileName, kml, chosen)
                 },
             ) { Text("Download") }
         },

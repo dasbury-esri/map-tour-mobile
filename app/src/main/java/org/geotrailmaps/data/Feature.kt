@@ -39,6 +39,8 @@ data class Feature(
     val opacity: Float? = null,
     /** PathCast: for points, their photos in display order ([PointPhoto]). */
     val photos: List<PointPhoto> = emptyList(),
+    /** PathCast: for a trimmed track, the track as it was before, so Trim can be undone (see [TrackTrim.canUndo]). */
+    val untrimmed: Untrimmed? = null,
 ) {
     /** [opacity], or the default. */
     val lineOpacity: Float get() = opacity?.coerceIn(MIN_OPACITY, 1f) ?: DEFAULT_OPACITY
@@ -75,6 +77,12 @@ data class Feature(
         const val MIN_OPACITY = 0.1f
     }
 }
+
+/**
+ * What a trimmed track was before: all its [points] and [track] data, and the index in them where the kept part
+ * starts (the kept part is the track's current points, so its end follows).
+ */
+data class Untrimmed(val points: List<LatLon>, val track: TrackData?, val from: Int)
 
 /**
  * Extra data for a track, parallel to [Feature.points]: each point's time (epoch millis) and

@@ -62,6 +62,18 @@ class MapPictureTest {
     }
 
     @Test
+    fun theWholeMapCanBeAskedForWhateverTheWalk() {
+        val geo = oakland()
+        val c = geo.center
+        val whole = Region(0.0, 0.0, 1582.0, 1937.0)
+        val shortWalk = listOf(c, LatLon(c.lat + 0.0005, c.lon + 0.0005))
+        assertEquals(whole, MapPicture.region(geo, 1582, 1937, shortWalk, MapPicture.Area.WHOLE_MAP))
+        // ... and it is softer than the area around the walk, which is what the choice trades.
+        val around = MapPicture.size(MapPicture.region(geo, 1582, 1937, shortWalk))
+        assertTrue(MapPicture.size(whole).scale < around.scale)
+    }
+
+    @Test
     fun aLongWalkOrNoPointsGetsTheWholePage() {
         val geo = oakland()
         val whole = Region(0.0, 0.0, 1582.0, 1937.0)

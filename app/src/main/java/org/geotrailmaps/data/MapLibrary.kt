@@ -570,7 +570,22 @@ class MapLibrary(private val context: Context) {
         .apply { f.time?.let { put("time", it) } }
         .apply { f.opacity?.let { put("opacity", it.toDouble()) } }
         .apply { if (f.photos.isNotEmpty()) put("photos", photosToJson(f.photos)) }
+        .apply { f.untrimmed?.let { put("untrimmed", untrimmedToJson(it)) } }
         .put("points", JSONArray().apply { f.points.forEach { put(JSONArray(listOf(it.lat, it.lon))) } })
+
+    private fun untrimmedToJson(u: Untrimmed) = JSONObject()
+        .put("from", u.from)
+        .apply { u.track?.let { put("track", trackToJson(it)) } }
+        .put("points", JSONArray().apply { u.points.forEach { put(JSONArray(listOf(it.lat, it.lon))) } })
+
+    private fun untrimmedFromJson(o: JSONObject): Untrimmed {
+        val pts = o.getJSONArray("points")
+        return Untrimmed(
+            points = List(pts.length()) { i -> pts.getJSONArray(i).let { LatLon(it.getDouble(0), it.getDouble(1)) } },
+            track = o.optJSONObject("track")?.let(::trackFromJson),
+            from = o.getInt("from"),
+        )
+    }
 
     private fun layerToJson(l: FeatureLayer) = JSONObject()
         .put("id", l.id)
@@ -636,6 +651,7 @@ class MapLibrary(private val context: Context) {
             time = if (o.has("time")) o.getLong("time") else if (type == FeatureType.POINT) createdAt else null,
             opacity = if (o.has("opacity")) o.getDouble("opacity").toFloat() else null,
             photos = o.optJSONArray("photos")?.let(::photosFromJson).orEmpty(),
+            untrimmed = o.optJSONObject("untrimmed")?.let(::untrimmedFromJson),
         )
     }
 

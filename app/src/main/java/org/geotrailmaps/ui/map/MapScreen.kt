@@ -185,6 +185,7 @@ import org.geotrailmaps.data.overlaps
 import org.geotrailmaps.geo.GeoReference
 import org.geotrailmaps.geo.Geodesy
 import org.geotrailmaps.geo.LatLon
+import org.geotrailmaps.geo.MapPicture
 import org.geotrailmaps.geo.PagePoint
 import org.geotrailmaps.geo.TrailNetwork
 import org.geotrailmaps.geo.TrailRoute
@@ -677,7 +678,7 @@ private fun MapContent(
         if (!written) showMessage(failed)
     }
 
-    fun exportTrip(name: String, features: List<Feature>, includeMap: Boolean, failed: String) = scope.launch {
+    fun exportTrip(name: String, features: List<Feature>, includeMap: Boolean, wholeMap: Boolean, failed: String) = scope.launch {
         val pdf = if (includeMap && !entry.offMap) session.library.pdfFile(entry.id) else null
         // The map's picture (for a web map layer) is drawn off the main thread, and left out with a note if it can't be.
         val pictureFile = File.createTempFile("map-picture", ".jpg", context.cacheDir)
@@ -688,7 +689,7 @@ private fun MapContent(
                 // A big page takes several seconds to draw; say so, or it looks stuck.
                 showMessage("Drawing the map's picture…", SnackbarDuration.Indefinite)
                 val drawn = withContext(Dispatchers.IO) {
-                    runCatching { session.library.pdfRenderer(entry.id).use { renderMapPicture(it, geo, pictureFile, features.flatMap { f -> f.points }) } }.getOrNull()
+                    runCatching { session.library.pdfRenderer(entry.id).use { renderMapPicture(it, geo, pictureFile, features.flatMap { f -> f.points }, if (wholeMap) MapPicture.Area.WHOLE_MAP else MapPicture.Area.AROUND_TRIP) } }.getOrNull()
                 }
                 snackbar.currentSnackbarData?.dismiss()
                 picture = drawn?.first
@@ -1514,9 +1515,9 @@ private fun MapContent(
             title = "Download trip",
             onDownload = { _, _, _ -> },
             onDismiss = { exportingTrip = false },
-            onDownloadTrip = { name, chosen, includeMap ->
+            onDownloadTrip = { name, chosen, includeMap, wholeMap ->
                 exportingTrip = false
-                exportTrip(name, chosen, includeMap, "Couldn't export the trip. Storage may be full.")
+                exportTrip(name, chosen, includeMap, wholeMap, "Couldn't export the trip. Storage may be full.")
             },
             tripOnly = true,
             mapPdfBytes = if (entry.offMap) null else session.library.pdfFile(entry.id).length().takeIf { it > 0 },

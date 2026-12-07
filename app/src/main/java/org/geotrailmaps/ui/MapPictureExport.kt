@@ -17,16 +17,16 @@ enum class NoMapPicture(val message: String) {
 }
 
 /**
- * Draws the part of the map's first page around the trip's [points] into [file] as a JPEG, at most
+ * Draws the part of the map's first page around the trip's [points] (or all of it, for [MapPicture.Area.WHOLE_MAP]) into [file] as a JPEG, at most
  * [MapPicture]'s size, and returns it with its four corners; null if the renderer couldn't draw it (it
  * may stop on a very large page). A map on an older datum is refused: its corners wouldn't be WGS84
  * and the picture would sit off the map. Blocks while rendering: call it off the main thread.
  */
 suspend fun renderMapPicture(
-    renderer: PdfPageRenderer, geo: GeoReference, file: File, points: List<LatLon>,
+    renderer: PdfPageRenderer, geo: GeoReference, file: File, points: List<LatLon>, area: MapPicture.Area = MapPicture.Area.AROUND_TRIP,
 ): Pair<TripBundle.MapImage?, NoMapPicture?> {
     if (geo.oldDatum) return null to NoMapPicture.OLD_DATUM
-    val region = MapPicture.region(geo, renderer.width, renderer.height, points)
+    val region = MapPicture.region(geo, renderer.width, renderer.height, points, area)
     val size = MapPicture.size(region)
     val bitmap = renderer.render(region.left.toFloat(), region.top.toFloat(), size.scale, size.widthPx, size.heightPx)
         ?: return null to NoMapPicture.RENDER_FAILED

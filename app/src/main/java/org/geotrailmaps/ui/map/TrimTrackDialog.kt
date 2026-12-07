@@ -134,7 +134,7 @@ fun TrimTrackDialog(feature: Feature, units: Units, onTrim: (from: Int, to: Int)
         AlertDialog(
             onDismissRequest = { confirming = false },
             title = { Text("Cut ${n - (to - from + 1)} points?") },
-            text = { Text("The part outside the green and red dots is deleted from this track. This can't be undone.") },
+            text = { Text("The part outside the green and red dots is cut from this track, and from anything you download. \"Undo trim\" in the track's sheet puts it back.") },
             confirmButton = { TextButton(onClick = { confirming = false; onTrim(from, to) }) { Text("Trim") } },
             dismissButton = { TextButton(onClick = { confirming = false }) { Text("Back") } },
         )

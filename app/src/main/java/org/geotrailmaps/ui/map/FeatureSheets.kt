@@ -425,6 +425,12 @@ fun FeatureEditSheet(
                             Text("Trim")
                         }
                     }
+                    // PathCast: put back what Trim cut (while the track is still just the kept part).
+                    if (onTrim != null && track.recording == null && TrackTrim.canUndo(feature)) {
+                        OutlinedButton(onClick = { onTrim(TrackTrim.undo(feature)) }) {
+                            Text("Undo trim (+${TrackTrim.undoCount(feature)} points)")
+                        }
+                    }
                     if (onContinueTrack != null) {
                         OutlinedButton(onClick = { close(); onContinueTrack() }) {
                             Icon(Icons.Filled.FiberManualRecord, null, Modifier.size(18.dp), tint = MapStyle.recordingTrack)

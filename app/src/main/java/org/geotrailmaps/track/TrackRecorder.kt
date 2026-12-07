@@ -228,7 +228,7 @@ object TrackRecorder {
             _state.value = s.copy(trackId = newId)
             stored = true
         } else if (g.features.any { it.id == id }) {
-            store.updateGlobal(notify = false) { d -> d.withFeature(id) { it.copy(points = s.points, track = s.trackData()) } }
+            store.updateGlobal(notify = false) { d -> d.withFeature(id) { it.copy(points = s.points, track = s.trackData(), untrimmed = null) } }
         } else {
             return // not global yet, or deleted (then [watch] stops the recording)
         }
@@ -320,7 +320,7 @@ object TrackRecorder {
         }
         val newName = name?.trim()?.takeIf { it.isNotEmpty() }
         val (saved, job) = if (existing != null) {
-            val f = existing.copy(points = track.points, track = track.trackData(), name = newName ?: existing.name)
+            val f = existing.copy(points = track.points, track = track.trackData(), name = newName ?: existing.name, untrimmed = null)
             f to store.updateGlobal(notify = false) { d -> d.withFeature(f.id) { f } }
         } else {
             // Under its own id if it was new, so a retry after a crash can't add it twice.

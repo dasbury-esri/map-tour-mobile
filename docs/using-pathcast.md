@@ -32,6 +32,10 @@ Written from the owner's field tests; if a screen has moved, fix it here.
   - Trim asks to confirm, then deletes the rest of the track. There is no undo, so
     download the trip first if you might want the whole walk.
   - Moving time and total climb are dropped (they belong to the whole walk).
+  - **Undo trim:** the track keeps the whole walk as it was. Open the track's sheet again and tap **Undo
+    trim (+N points)**: the cut parts come back, with their times, the moving time and the climb. Trimming
+    again still undoes to the original. Downloads and the published trip use only the kept part. Undo goes
+    away if you continue recording that track afterwards (the new points would be lost).
 - **Download trip…:** the map's ⋮ menu. Choose what to include; keep **Include the map** ticked to
   carry the map's PDF and a picture of the part of the map around your trip.
   - The picture is what a web map can show under the track (it takes only a JPEG or PNG). It
@@ -39,6 +43,10 @@ Written from the owner's field tests; if a screen has moved, fix it here.
     about 11 inches of paper across (about 6.8 km on a 1:24,000 map), so a short walk on a large
     map gets a sharp picture. A walk that spans the map gets the whole page at about 9 m a pixel
     on a map 30 km wide, which is soft. (The margin was twice as tight until the build after `.12`.)
+  - **Around the trip or the whole map:** under **Include the map**, choose the picture. *Around the
+    trip* (the default) is sharp but shows only the area near your route. *Whole map* shows all of it,
+    but softer, because the same number of pixels cover more ground. If the first is too tight,
+    download and publish again with the second.
   - Left out, with a message, for a map on an older datum or if the PDF can't be drawn.
 - Publish with the publisher: `python3 publisher/run.py maptour <the .trip.zip> --out <new folder> --publish`
   (see `publisher/README.md`). With no places, the story's Map Tour is empty over your track and map

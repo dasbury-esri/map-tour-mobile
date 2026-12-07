@@ -33,7 +33,49 @@ class TrackTrimTest {
         assertEquals(3000L, t.track!!.resumeMillis)
         assertTrue(t.isTrack)
         // The rest of the feature is untouched.
-        assertEquals(track.copy(points = t.points, track = t.track), t)
+        assertEquals(track.copy(points = t.points, track = t.track, untrimmed = t.untrimmed), t)
+    }
+
+    @Test
+    fun undoPutsBackTheWholeTrackAsItWas() {
+        val t = TrackTrim.trim(track, 1, 6)
+        assertTrue(TrackTrim.canUndo(t))
+        assertEquals(2, TrackTrim.undoCount(t))
+        assertEquals(track, TrackTrim.undo(t)) // points, times, elevations, break points, moving time and climb
+    }
+
+    @Test
+    fun undoKeepsEditsMadeSinceTheTrim() {
+        val t = TrackTrim.trim(track, 1, 6).copy(name = "Renamed", notes = "later", color = 7)
+        assertEquals(track.copy(name = "Renamed", notes = "later", color = 7), TrackTrim.undo(t))
+    }
+
+    @Test
+    fun trimmingAgainStillUndoesToTheOriginal() {
+        val once = TrackTrim.trim(track, 1, 6)
+        val twice = TrackTrim.trim(once, 1, 4) // original points 2..5
+        assertEquals(points.subList(2, 6), twice.points)
+        assertEquals(4, TrackTrim.undoCount(twice)) // 8 points before, 4 kept
+        assertEquals(track, TrackTrim.undo(twice))
+    }
+
+    @Test
+    fun anUntrimmedTrackHasNothingToUndo() {
+        assertTrue(!TrackTrim.canUndo(track))
+        assertEquals(0, TrackTrim.undoCount(track))
+    }
+
+    @Test
+    fun aTrackThatChangedAfterTheTrimCannotBeUndone() {
+        val t = TrackTrim.trim(track, 1, 6)
+        val continued = t.copy(points = t.points + LatLon(40.0, -123.0))
+        assertTrue(!TrackTrim.canUndo(continued))
+        try {
+            TrackTrim.undo(continued)
+            fail("undo of a changed track")
+        } catch (e: IllegalArgumentException) {
+            // expected
+        }
     }
 
     @Test

@@ -34,6 +34,15 @@ object MapPicture {
     /** How many times the trip's own size the region is: the trip fills the middle quarter of its width and height. Was 2. */
     const val SPREAD = 4.0
 
+    /** Which part of the page the picture shows. */
+    enum class Area {
+        /** The area around the trip: sharper, but only that. */
+        AROUND_TRIP,
+
+        /** The whole page: all of the map, softer. */
+        WHOLE_MAP,
+    }
+
     /** A rectangle of the page in PDF points, origin at the page's top-left, y down (as [PagePoint]). */
     data class Region(val left: Double, val top: Double, val right: Double, val bottom: Double) {
         val width get() = right - left
@@ -45,11 +54,11 @@ object MapPicture {
     /**
      * The part of the page to draw for a trip whose points are [points]: their bounding box [SPREAD] times
      * as wide and high (one and a half times its size added on each side), at least [MIN_SIDE] each way, and
-     * kept inside the page. The whole page if there are no points.
+     * kept inside the page. The whole page if there are no points, or if [area] is [Area.WHOLE_MAP].
      */
-    fun region(geo: GeoReference, pageWidth: Int, pageHeight: Int, points: List<LatLon>): Region {
+    fun region(geo: GeoReference, pageWidth: Int, pageHeight: Int, points: List<LatLon>, area: Area = Area.AROUND_TRIP): Region {
         val page = Region(0.0, 0.0, pageWidth.toDouble(), pageHeight.toDouble())
-        if (points.isEmpty()) return page
+        if (points.isEmpty() || area == Area.WHOLE_MAP) return page
         val pages = points.map(geo::toPage)
         val xs = fit((pages.minOf { it.x } + pages.maxOf { it.x }) / 2, max((pages.maxOf { it.x } - pages.minOf { it.x }) * SPREAD, MIN_SIDE), page.width)
         val ys = fit((pages.minOf { it.y } + pages.maxOf { it.y }) / 2, max((pages.maxOf { it.y } - pages.minOf { it.y }) * SPREAD, MIN_SIDE), page.height)
