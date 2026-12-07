@@ -21,6 +21,7 @@ from datetime import datetime, timedelta, timezone, tzinfo
 from pathlib import Path
 
 from . import __version__, credentials
+from . import maplibre
 from .arcgis_rest import DEFAULT_PORTAL, ArcGISClient, ArcGISError
 from .story import WEBMAP_ITEM_PLACEHOLDER, build_story, build_track_webmap
 from .bundle import BundleError, is_bundle, load_bundle, write_bundle
@@ -148,6 +149,18 @@ def cmd_trip(args) -> int:
         print(f"warning: {w}", file=sys.stderr)
     n_ph = sum(len(p.photos) for p in trip.places)
     print(f"Wrote trip bundle {args.out}: {len(trip.places)} places, {len(trip.lines)} lines, {n_ph} photos.")
+    return 0
+
+
+def cmd_maplibre(args) -> int:
+    if not (args.trip.exists() and is_bundle(args.trip)):
+        raise ValueError(f"{args.trip}: expected a .trip.zip or trip bundle folder")
+    bundle = load_bundle(args.trip)
+    for w in bundle.warnings:
+        print(f"warning: {w}", file=sys.stderr)
+    for note in maplibre.export(bundle, args.out, args.template, args.smooth_track):
+        print(f"note: {note}")
+    print(f"Wrote {args.out}. To look at it: python3 -m http.server --bind 127.0.0.1 -d {args.out} 8000, then http://localhost:8000")
     return 0
 
 
@@ -453,6 +466,14 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--title", help="trip title for the bundle manifest (default: the trip name)")
     sp.add_argument("--webmap", help="pre-trip web map item id to record in the bundle manifest")
     sp.set_defaults(func=cmd_trip)
+
+    sp = sub.add_parser("maplibre", help="prototype: write a trip bundle as a MapLibre storytelling site")
+    sp.add_argument("trip", type=Path, help="a .trip.zip or trip bundle folder")
+    sp.add_argument("--out", type=Path, required=True, help="new, empty folder")
+    sp.add_argument("--template", type=Path, help="a clone of digidem/maplibre-storymap, to copy its page into --out")
+    sp.add_argument("--smooth-track", type=float, default=30, metavar="METRES",
+                    help="smooth the drawn GPS track (default 30; 0 for none)")
+    sp.set_defaults(func=cmd_maplibre)
 
     sp = sub.add_parser("maptour", help="build (and with --publish, create) a guided Map Tour")
     common(sp)

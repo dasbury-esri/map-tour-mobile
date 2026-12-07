@@ -1216,6 +1216,52 @@ class MissingTimeZoneDatabaseTest(unittest.TestCase):
         self.assertIn("--photo-tz", str(why.exception))
 
 
+
+class MapLibreExport(unittest.TestCase):
+    def test_bundle_becomes_a_site_without_photo_positions(self):
+        from maptour_publisher import maplibre
+        from maptour_publisher.bundle import load_bundle, write_bundle
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "t.gpx").write_text(GTM_GPX)
+            trip = load_gpx(d / "t.gpx")
+            trip.places[0].description = "<script>x</script>\n\nSecond"
+            photo = make_jpeg(d / "a.jpg", taken="2026:12:05 10:00:00", gps=(37.8, -122.2))
+            # The helper writes headers only; give it a start-of-scan like a real camera file.
+            photo.write_bytes(photo.read_bytes()[:-2] + b"\xff\xda\x00\x02pixels\xff\xd9")
+            trip.places[0].photos.append(photo)
+            write_bundle(trip, d / "w.trip.zip")
+            maplibre.export(load_bundle(d / "w.trip.zip"), d / "site")
+            text = (d / "site" / "config.js").read_text()
+            config = json.loads(text[len("var config = "):-2])
+            self.assertEqual(len(config["chapters"]), 1 + len(trip.places))
+            body = "".join(c["description"] for c in config["chapters"])
+            self.assertNotIn("<script>", body)
+            self.assertIn("&lt;script&gt;", body)
+            self.assertIn("photos/001.jpg", body)
+            style = json.loads((d / "site" / "map" / "style.json").read_text())
+            self.assertEqual([x["id"] for x in style["layers"]], ["osm", "track", "places"])
+            before, after = read_photo_info(photo), read_photo_info(d / "site" / "photos" / "001.jpg")
+            self.assertIsNotNone(before.taken_local, "the test photo must carry a time, or this proves nothing")
+            self.assertIsNone(after.taken_local)
+            self.assertIsNotNone(before.lat)
+            self.assertIsNone(after.lat)
+            self.assertEqual((after.width, after.height), (before.width, before.height))
+
+    def test_stripping_keeps_orientation_and_drops_the_rest(self):
+        from maptour_publisher import maplibre
+        import struct
+        tiff = (b"MM\x00\x2a\x00\x00\x00\x08" + struct.pack(">H", 2)
+                + struct.pack(">HHIHH", 0x0112, 3, 1, 6, 0)
+                + struct.pack(">HHII", 0x010F, 2, 7, 38) + struct.pack(">I", 0) + b"SECRET\x00")
+        app1 = b"\xff\xe1" + struct.pack(">H", 8 + len(tiff)) + b"Exif\x00\x00" + tiff
+        comment = b"\xff\xfe" + struct.pack(">H", 8) + b"SECRET"
+        scan = b"\xff\xda\x00\x02pixels\xff\xd9"
+        out = maplibre.strip_jpeg(b"\xff\xd8" + app1 + comment + scan + b"trailing SECRET")
+        self.assertNotIn(b"SECRET", out)
+        self.assertTrue(out.endswith(scan))
+        self.assertIn(struct.pack(">HHIH", 0x0112, 3, 1, 6), out)
+
 if __name__ == "__main__":
     unittest.main()
 
