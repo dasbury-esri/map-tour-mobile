@@ -1,6 +1,8 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    // SPIKE (branch spike/chaquopy): can the publisher run inside the app? Not for main until decided.
+    alias(libs.plugins.chaquopy)
 }
 
 // Release signing: {release.keystore, credentials.env}, looked for in the project root
@@ -34,6 +36,8 @@ android {
         targetSdk = 37
         versionCode = releaseVersionCode.map { it.toInt() }.getOrElse(34)
         versionName = releaseVersionName.getOrElse("0.9.17")
+        // The phone is arm64; one ABI keeps the size measurement to one number.
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     signingConfigs {
@@ -62,6 +66,18 @@ android {
     buildFeatures {
         compose = true
         aidl = true
+    }
+}
+
+chaquopy {
+    defaultConfig {
+        version = "3.12"
+    }
+    // The publisher is plain standard-library Python: it ships as it is, from publisher/src.
+    sourceSets {
+        getByName("main") {
+            srcDir("../publisher/src")
+        }
     }
 }
 
