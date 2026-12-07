@@ -684,7 +684,7 @@ private fun MapContent(
         if (!written) showMessage(failed)
     }
 
-    fun exportTrip(name: String, features: List<Feature>, includeMap: Boolean, wholeMap: Boolean, failed: String) = scope.launch {
+    fun exportTrip(name: String, features: List<Feature>, includeMap: Boolean, wholeMap: Boolean, publish: Boolean, failed: String) = scope.launch {
         val pdf = if (includeMap && !entry.offMap) session.library.pdfFile(entry.id) else null
         // The map's picture (for a web map layer) is drawn off the main thread, and left out with a note if it can't be.
         val pictureFile = File.createTempFile("map-picture", ".jpg", context.cacheDir)
@@ -704,7 +704,11 @@ private fun MapContent(
             val result = exportTripBundle(context, name, features, title, pdf, picture)
             if (result == null) showMessage(failed) else {
                 // Saved to Downloads: ask what next. Without a Downloads copy there is only the share sheet.
-                if (result.savedAs == null) shareExport(context, result.export) else savedTrip = result.savedAs to result.export
+                if (publish) {
+                    // Chosen in the Download dialog: straight to publishing, no second dialog.
+                    (context.applicationContext as org.geotrailmaps.App).inAppPublish.start(result.export.file)
+                    result.savedAs?.let { showMessage("Saved $it to Downloads.") }
+                } else if (result.savedAs == null) shareExport(context, result.export) else savedTrip = result.savedAs to result.export
                 note?.let { showMessage(it.message, SnackbarDuration.Long) }
             }
         } finally {
@@ -1556,10 +1560,11 @@ private fun MapContent(
             title = "Download trip",
             onDownload = { _, _, _ -> },
             onDismiss = { exportingTrip = false },
-            onDownloadTrip = { name, chosen, includeMap, wholeMap ->
+            onDownloadTrip = { name, chosen, includeMap, wholeMap, publish ->
                 exportingTrip = false
-                exportTrip(name, chosen, includeMap, wholeMap, "Couldn't export the trip. Storage may be full.")
+                exportTrip(name, chosen, includeMap, wholeMap, publish, "Couldn't export the trip. Storage may be full.")
             },
+            canPublish = (context.applicationContext as org.geotrailmaps.App).signIn.state.collectAsState().value is org.geotrailmaps.signin.SignIn.State.SignedIn,
             tripOnly = true,
             mapPdfBytes = if (entry.offMap) null else session.library.pdfFile(entry.id).length().takeIf { it > 0 },
             initiallyUnticked = remember { TripSelection.otherDays(session.features, zone) },
