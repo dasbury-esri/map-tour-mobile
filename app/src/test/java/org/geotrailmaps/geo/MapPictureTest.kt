@@ -43,8 +43,8 @@ class MapPictureTest {
         assertEquals(MapPicture.MIN_SIDE, r.width, 1e-6)
         assertEquals(MapPicture.MIN_SIDE, r.height, 1e-6)
         assertTrue(r.left >= 0 && r.top >= 0 && r.right <= 1582 && r.bottom <= 1937)
-        // Far sharper than the whole page would be: the cap, not the pixel count, limits it.
-        assertEquals(MapPicture.MAX_SCALE, MapPicture.size(r).scale, 0.01f)
+        // Sharper than the whole page would be (1582 x 1937 points: 1.6 pixels a point).
+        assertTrue("scale ${MapPicture.size(r).scale}", MapPicture.size(r).scale > 3f)
         // The walk is in the middle of it.
         val p = geo.toPage(c)
         assertTrue(p.x > r.left && p.x < r.right && p.y > r.top && p.y < r.bottom)

@@ -25,8 +25,14 @@ object MapPicture {
     /** Sharper than 288 dpi adds nothing for a picture that is viewed on a web map. */
     const val MAX_SCALE = 4f
 
-    /** The smallest region drawn, in PDF points a side (400 points is 5.6 inches of paper): some of the map around a short walk. */
-    const val MIN_SIDE = 400.0
+    /**
+     * The smallest region drawn, in PDF points a side (800 points is 11 inches of paper; about 6.8 km of a 1:24,000
+     * map): some of the map around a short walk. Was 400, which the owner found too tight (2026-12-06).
+     */
+    const val MIN_SIDE = 800.0
+
+    /** How many times the trip's own size the region is: the trip fills the middle quarter of its width and height. Was 2. */
+    const val SPREAD = 4.0
 
     /** A rectangle of the page in PDF points, origin at the page's top-left, y down (as [PagePoint]). */
     data class Region(val left: Double, val top: Double, val right: Double, val bottom: Double) {
@@ -37,16 +43,16 @@ object MapPicture {
     data class Size(val scale: Float, val widthPx: Int, val heightPx: Int)
 
     /**
-     * The part of the page to draw for a trip whose points are [points]: their bounding box with half
-     * its size added on each side (the trip fills the middle half), at least [MIN_SIDE] each way, and
+     * The part of the page to draw for a trip whose points are [points]: their bounding box [SPREAD] times
+     * as wide and high (one and a half times its size added on each side), at least [MIN_SIDE] each way, and
      * kept inside the page. The whole page if there are no points.
      */
     fun region(geo: GeoReference, pageWidth: Int, pageHeight: Int, points: List<LatLon>): Region {
         val page = Region(0.0, 0.0, pageWidth.toDouble(), pageHeight.toDouble())
         if (points.isEmpty()) return page
         val pages = points.map(geo::toPage)
-        val xs = fit((pages.minOf { it.x } + pages.maxOf { it.x }) / 2, max((pages.maxOf { it.x } - pages.minOf { it.x }) * 2, MIN_SIDE), page.width)
-        val ys = fit((pages.minOf { it.y } + pages.maxOf { it.y }) / 2, max((pages.maxOf { it.y } - pages.minOf { it.y }) * 2, MIN_SIDE), page.height)
+        val xs = fit((pages.minOf { it.x } + pages.maxOf { it.x }) / 2, max((pages.maxOf { it.x } - pages.minOf { it.x }) * SPREAD, MIN_SIDE), page.width)
+        val ys = fit((pages.minOf { it.y } + pages.maxOf { it.y }) / 2, max((pages.maxOf { it.y } - pages.minOf { it.y }) * SPREAD, MIN_SIDE), page.height)
         return Region(xs.first, ys.first, xs.second, ys.second)
     }
 

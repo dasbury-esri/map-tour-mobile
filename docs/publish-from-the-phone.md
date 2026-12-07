@@ -1,18 +1,25 @@
 # Publishing from the phone (today: with Termux)
 
-The publisher (`publisher/`) is plain Python 3.10 or later and uses only the standard library, so it
-runs on an Android phone in [Termux](https://termux.dev) with no build step. The app writes the
-`.trip.zip`; Termux publishes it. This is a terminal, not a button in PathCast: the in-app
-version (OAuth sign-in and the upload ported to Kotlin) is `docs/backlog.md` item 8.
+PathCast records the trip and writes the `.trip.zip`; [Termux](https://termux.dev) runs the publisher on the same
+phone and creates the web map and the story in ArcGIS Online. It is a terminal command, not yet a button in
+PathCast. The publisher (`publisher/`) is plain Python 3.10 or later with only the standard library, so there is
+nothing to build.
 
-**Status: not yet tried on a phone.** Nothing here has been run in Termux; the steps follow from what the
-publisher needs (Python, network, the zip). Try it before relying on it, and fix this page with what
-happens.
+**Status:** worked on 2026-12-06, on the owner's GrapheneOS phone (in the owner profile, Python 3.14 in Termux): a
+very short walk around the house, then a short walk outside, each published as a story and a web map. It
+needed one fix first (the time zone note below). The page was written before that run and was not checked
+against a transcript of it, so if a step differs from what you have to do, correct this page.
+
+Moving this into the app itself: `docs/backlog.md` item 8.
 
 ## One-time setup
 
-1. Install Termux from F-Droid (the Play Store build is old). On GrapheneOS, give it the Storage
-   access it asks for.
+1. Put PathCast and Termux in the **same Android user profile**. On GrapheneOS, apps, storage and Obtainium are
+   separate in each profile: a PathCast installed in another profile cannot hand its zip to this Termux. A newly
+   installed PathCast starts empty: import the map PDF again.
+   - PathCast: Obtainium, set up as in `docs/pathcast-dev-builds.md` (GitHub source, include prereleases).
+   - Termux: from F-Droid, or, if that isn't in the profile, from Obtainium with `github.com/termux/termux-app`
+     (the arm64 APK). The Play Store build is old.
 2. In Termux:
    ```
    pkg update
@@ -20,31 +27,46 @@ happens.
    termux-setup-storage
    git clone https://github.com/dasbury-esri/map-tour-mobile
    ```
-   The repository is public, so cloning needs no sign-in. Later, `git -C map-tour-mobile pull` updates the publisher.
-3. Check it: `python3 map-tour-mobile/publisher/run.py --help` should list `maptour`, `trip`, `fetch` and `whoami`.
-   - **First run on a phone (2026-12-07): Python 3.14 in Termux has no time zone database**, and the publisher
-     stopped at start-up with `No module named 'tzdata'` / `unknown time zone 'America/Los_Angeles'`. It now
-     starts without one (commit after `939a8c1`; `git pull` in `map-tour-mobile`). A trip from the app doesn't
-     need the zone, because its photo times carry an offset. If a command says it needs one, install it with
-     `pip install tzdata` (`pkg install python-pip` first if there is no `pip`); `pkg install tzdata` may also
-     work, which is not checked.
+   The repository is public, so cloning needs no sign-in. Allow the storage access when Android asks.
+3. Check it: `python3 map-tour-mobile/publisher/run.py --help` should list `maptour`, `trip`, `fetch`, `whoami` and `signout`.
+
+To get fixes later: `cd map-tour-mobile`, then `git pull`.
 
 ## Each trip
 
 1. In PathCast: ⋮ → **Download trip…**, keep **Include the map** ticked, and download. The zip lands in Downloads.
-2. In Termux:
+2. In Termux, check it is visible, then publish. Replace `<name>` with the zip's name:
    ```
    cd map-tour-mobile
-   python3 publisher/run.py maptour ~/storage/downloads/<the trip>.trip.zip --out ~/trip-1 --publish --remember-hours 12
+   ls ~/storage/downloads
+   python3 publisher/run.py maptour ~/storage/downloads/<name>.trip.zip --out ~/trip-1 --publish --remember-hours 12
    ```
-   - Use a new `--out` folder each time.
-   - It asks for the ArcGIS username and password the first time, and keeps the sign-in for 12 hours.
-   - Do not put the `~` inside quotes: the shell then does not expand it.
-3. It prints "Created web map …" and a builder link. Open the link in the phone's browser, check the draft,
-   and Publish.
+   - Do not put the `~` inside quotes: the shell then does not expand it, and the publisher reports that the file
+     does not exist.
+   - Use a new `--out` folder each time (`~/trip-2`, and so on).
+   - The first time, it asks for the ArcGIS username and password, and keeps the sign-in for 12 hours.
+     `signout` forgets it.
+3. It prints "Created web map …", "Created draft story …" and a builder link. Open the link in the phone's
+   browser, check the draft, and publish it from the builder.
+
+What the trip needs to make a story: places (points, with or without photos) become the Map Tour; a trip with only
+a track gets a story with an empty Map Tour over the track (add places or geotagged photos in the builder). Use
+`--web-map-only` to make just the web map. The map's picture under the track is the one in the zip.
+
+## If something goes wrong
+
+- **`unknown time zone 'America/Los_Angeles'` or `No module named 'tzdata'`** (2026-12-06): Termux's Python has no
+  time zone database. Versions of the publisher after commit `71e34b1` start without one, so `git pull` fixes it.
+  A trip from the app never needs the zone, because its photo times carry an offset. If a command still asks for
+  it, run `pip install tzdata` (`pkg install python-pip` first if there is no `pip`) or give `--photo-tz -08:00`.
+  `pkg install tzdata` may also work; that was not tried.
+- **The file is not found:** run `ls ~/storage/downloads`. If it is empty or missing, run `termux-setup-storage`
+  again, and check that Termux and PathCast are in the same profile.
+- Any other error: copy the whole message; the publisher prints one line starting `error:`.
 
 ## What this does not do
 
-- It still needs an ArcGIS account that can create content (a StoryMap and a web map).
-- Photos taken in the app travel in the zip; nothing is uploaded until the command runs.
-- The password is typed into Termux. For a shared device, use `signout` afterwards.
+- It needs an ArcGIS account that can create content (a story and a web map), and a username and password
+  sign-in. An account that signs in only through an enterprise or social login is not supported yet.
+- Nothing is uploaded until the command runs.
+- The password is typed into Termux. On a shared device, run `python3 publisher/run.py signout` afterwards.
