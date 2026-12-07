@@ -722,6 +722,17 @@ class FetchAndWhoami(unittest.TestCase):
         self.assertIn("yes  publish hosted feature layers", out)
         self.assertIn("NO   publish hosted tile layers", out)
 
+    def test_whoami_refuses_a_token_with_no_user(self):
+        import contextlib
+        import io
+        err = io.StringIO()
+        with mock.patch.dict("os.environ", {"ARCGIS_TOKEN": "T"}), \
+                mock.patch("maptour_publisher.arcgis_rest.ArcGISClient.user_info", return_value={"access": "public"}), \
+                contextlib.redirect_stderr(err):
+            rc = cli.main(["whoami", "--portal", self.portal])
+        self.assertEqual(rc, 1)
+        self.assertIn("does not belong to a signed-in user", err.getvalue())
+
     def test_fetch_saves_item_data_and_safe_resources(self):
         with tempfile.TemporaryDirectory() as d:
             out = Path(d) / "item"

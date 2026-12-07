@@ -327,6 +327,11 @@ def cmd_whoami(args) -> int:
     except ArcGISError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
+    if not info.get("username"):
+        print("error: this token does not belong to a signed-in user, so it cannot create anything. An app token "
+              "(from an app's client credentials) looks like this; so does a token the portal no longer accepts. "
+              "Use a user sign-in.", file=sys.stderr)
+        return 1
     print(f"Signed in as {info.get('username')} at {client.portal}")
     print(f"  role: {info.get('role') or 'unknown'}   user type: {info.get('userTypeId') or info.get('userType') or 'unknown'}")
     privs = info.get("privileges")
