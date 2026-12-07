@@ -845,6 +845,30 @@ class InAppPublishWrapper(unittest.TestCase):
                 tracks.append((d / str(n) / "build" / "webmap.json").read_text())
         self.assertNotEqual(tracks[0], tracks[1])
 
+    def test_cancel_stops_before_the_next_request_and_lists_what_exists(self):
+        from maptour_publisher import arcgis_rest
+        real, sent = arcgis_rest._request, []
+
+        def cancel_after_first_item(url, *args, **kwargs):
+            sent.append(url.rsplit("/", 1)[-1])
+            answer = real(url, *args, **kwargs)
+            if url.endswith("/addItem"):
+                self.wrapper.cancel()
+            return answer
+
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(arcgis_rest, "_request", cancel_after_first_item):
+            d = Path(d)
+            (d / "t.gpx").write_text(GTM_GPX)
+            self.wrapper.reset()
+            result = json.loads(self.wrapper.publish(d / "t.gpx", d / "run" / "build", "T", self.portal))
+        self.wrapper.reset()
+        self.assertNotEqual(result["rc"], 0, result)
+        self.assertTrue(result["cancelled"], result)
+        self.assertEqual(sent[-1], "addItem", sent)
+        self.assertEqual(sent.count("addItem"), 1, sent)
+        self.assertFalse(result["published"]["complete"])
+        self.assertEqual([i["type"] for i in result["published"]["items"]], ["Web Map"])
+
     def test_a_published_zip_leaves_no_unpacked_copy(self):
         """In the app Python never exits, so the publisher's exit-time clean-up would never run."""
         from maptour_publisher.bundle import write_bundle

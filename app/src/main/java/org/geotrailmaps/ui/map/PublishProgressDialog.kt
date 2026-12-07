@@ -54,6 +54,9 @@ fun PublishProgressDialog(publish: InAppPublish) {
                 }
             },
             confirmButton = {},
+            dismissButton = {
+                TextButton(enabled = !s.cancelling, onClick = { publish.cancel() }) { Text(if (s.cancelling) "Cancelling…" else "Cancel") }
+            },
         )
         is InAppPublish.State.Done -> {
             // The StoryMaps builder refuses a phone ("This screen size is too small", seen 2026-12-07, portrait and
@@ -101,7 +104,7 @@ fun PublishProgressDialog(publish: InAppPublish) {
         }
         is InAppPublish.State.Failed -> AlertDialog(
             onDismissRequest = { publish.dismiss() },
-            title = { Text("Couldn't publish") },
+            title = { Text(if (s.cancelled) "Publish cancelled" else "Couldn't publish") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(s.message)

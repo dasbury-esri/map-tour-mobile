@@ -51,6 +51,8 @@ Written from the owner's field tests; if a screen has moved, fix it here.
 - **Publish from the app:** sign in once under **Settings → ArcGIS → Sign in** (your browser opens; PathCast never
   sees your password). Then in **Download trip…** tick **Publish to ArcGIS after downloading**, or use **Publish to
   ArcGIS** in the "Trip saved" dialog. It makes a private draft story and a web map.
+  - From the build after `.24`: **Cancel**, in the progress dialog or its notification, stops further uploads. Anything
+    already created is listed so you can delete it in your ArcGIS account. What gets sent: `docs/privacy-policy.md`.
   - From the build after `.23`: you can switch apps or lock the phone while it runs, and a notification says when it is
     done (allow notifications when asked).
   - From the build after `.23`: **Smooth the track** (on by default) evens out GPS jitter in the web map's line; places

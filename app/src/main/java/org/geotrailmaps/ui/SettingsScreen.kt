@@ -333,4 +333,5 @@ private fun CustomBasemapDialog(
 }
 
 private const val EXAMPLE_TILE_ADDRESS = "https://example.com/{z}/{x}/{y}.png"
-private const val PRIVACY_POLICY_URL = "https://github.com/dnkextra/geo-trail-maps/blob/main/PRIVACY.md"
+// PathCast: its own policy, which covers the ArcGIS sign-in and publishing that upstream's does not.
+private const val PRIVACY_POLICY_URL = "https://github.com/dasbury-esri/map-tour-mobile/blob/main/docs/privacy-policy.md"

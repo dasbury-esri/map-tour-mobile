@@ -34,11 +34,11 @@ class InAppPublish(private val context: Context, private val signIn: SignIn) {
 
     sealed class State {
         object Idle : State()
-        data class Running(val log: String) : State()
+        data class Running(val log: String, val cancelling: Boolean = false) : State()
         /** [builderUrl] is the draft story's editor, or the web map's item page if only a web map was made. */
         data class Done(val builderUrl: String?, val items: List<Item>, val log: String) : State()
         /** [items] were created before the failure and stay in ArcGIS until the owner deletes them. */
-        data class Failed(val message: String, val items: List<Item>, val log: String) : State()
+        data class Failed(val message: String, val items: List<Item>, val log: String, val cancelled: Boolean = false) : State()
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -57,24 +57,54 @@ class InAppPublish(private val context: Context, private val signIn: SignIn) {
     /** True between [prepare] and [start] or [abort]. Used from the main thread only. */
     private var preparing = false
 
+    /** Counts [prepare] calls, so an export that was cancelled can't take over a later publish. */
+    private var run = 0
+
+    @Volatile
+    private var cancelRequested = false
+
     /**
      * For a publish that must first write the trip: call while the user's tap is still on screen, so that
      * [PublishService] can start (Android refuses it from the background). [start] or [abort] must follow.
      */
-    fun prepare() {
-        if (isRunning()) return
+    fun prepare(): Int? {
+        if (isRunning()) return null
         preparing = true
+        run++
         begin("Preparing the trip…")
+        return run
     }
 
+    /**
+     * Stops the publish. While the trip is still being prepared nothing has been sent; once it is being sent, the
+     * request in progress finishes, no further one is made, and what was already created is listed (not deleted).
+     */
+    fun cancel() {
+        if (!isRunning()) return
+        cancelRequested = true
+        if (preparing) {
+            preparing = false
+            _state.value = cancelled(emptyList(), "")
+            return
+        }
+        _state.value = State.Running((_state.value as? State.Running)?.log.orEmpty(), cancelling = true)
+        scope.launch(Dispatchers.IO) {
+            runCatching { if (Python.isStarted()) Python.getInstance().getModule("pathcast_publish").callAttr("cancel") }
+        }
+    }
+
+    private fun cancelled(items: List<Item>, log: String) =
+        State.Failed(if (items.isEmpty()) "Nothing was created in your ArcGIS account." else "Publishing stopped part way.", items, log, cancelled = true)
+
     /** The trip could not be written after [prepare]. Does nothing otherwise. */
-    fun abort(message: String) {
-        if (!preparing) return
+    fun abort(ticket: Int?, message: String) {
+        if (!preparing || ticket != run) return
         preparing = false
         _state.value = State.Failed(message, emptyList(), "")
     }
 
     private fun begin(line: String) {
+        cancelRequested = false
         _state.value = State.Running(line)
         context.getSystemService(NotificationManager::class.java).cancel(PublishService.RESULT_ID)
         // Android refuses to start the service if the app is already in the background; publish anyway, unprotected.
@@ -82,8 +112,10 @@ class InAppPublish(private val context: Context, private val signIn: SignIn) {
     }
 
     /** [smooth] draws the track smoothed in the web map; the trip bundle and its places keep the GPS positions. */
-    fun start(zip: File, smooth: Boolean = true) {
-        if (preparing) {
+    fun start(zip: File, smooth: Boolean = true, ticket: Int? = null) {
+        if (ticket != null) {
+            // Prepared earlier: drop it if it was cancelled meanwhile.
+            if (!preparing || ticket != run) return
             preparing = false
             _state.value = State.Running("Signing in…")
         } else {
@@ -107,18 +139,28 @@ class InAppPublish(private val context: Context, private val signIn: SignIn) {
                 return
             }
             val (token, portal) = signed
+            if (cancelRequested) {
+                _state.value = cancelled(emptyList(), "")
+                return
+            }
             root.deleteRecursively()
             // Builds .20 and .21 left each published trip unpacked here; clear them once.
             File(context.cacheDir, "chaquopy/tmp").listFiles { f -> f.name.startsWith("trip-bundle-") }?.forEach { it.deleteRecursively() }
             val out = File(root, "run-${System.currentTimeMillis()}")
             if (!Python.isStarted()) Python.start(AndroidPlatform(context.applicationContext))
             val module = Python.getInstance().getModule("pathcast_publish")
+            module.callAttr("reset")
+            // A cancel before this line is seen here; one after it reaches the publisher's flag.
+            if (cancelRequested) {
+                _state.value = cancelled(emptyList(), "")
+                return
+            }
             _state.value = State.Running("Starting…")
             val poller = scope.launch(Dispatchers.IO) {
                 while (isActive) {
                     delay(400)
                     val log = runCatching { module.callAttr("progress").toString() }.getOrNull() ?: continue
-                    if (log.isNotEmpty() && _state.value is State.Running) _state.value = State.Running(log)
+                    if (log.isNotEmpty() && _state.value is State.Running) _state.value = State.Running(log, cancelling = cancelRequested)
                 }
             }
             val answer = try {
@@ -133,6 +175,8 @@ class InAppPublish(private val context: Context, private val signIn: SignIn) {
             }.orEmpty()
             _state.value = if (json.optInt("rc", 1) == 0) {
                 State.Done(builderUrl(portal, items), items, log)
+            } else if (json.optBoolean("cancelled")) {
+                cancelled(items, log)
             } else {
                 State.Failed(json.optString("error").takeIf { it.isNotBlank() && it != "null" }?.removePrefix("error: ") ?: "The publisher stopped without saying why.", items, log)
             }

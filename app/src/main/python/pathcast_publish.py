@@ -15,6 +15,17 @@ from pathlib import Path
 
 _lines = []
 _lock = threading.Lock()
+_cancel = threading.Event()
+
+
+def reset():
+    """Forget an earlier cancel. The app calls this before publish(), so a cancel() that arrives between is kept."""
+    _cancel.clear()
+
+
+def cancel():
+    """Ask the running publish to stop. A request already on its way finishes; no further one is sent."""
+    _cancel.set()
 
 
 class _Lines(io.TextIOBase):
@@ -51,7 +62,7 @@ def progress():
 def publish(zip_path, out_dir, token, portal, smooth_m=0):
     """Publish the trip zip. smooth_m > 0 smooths the drawn track (the publisher's --smooth-track). Returns JSON text: {"rc": 0 or more, "published": the publisher's published.json or null,
     "error": the last line starting 'error:' or null}. The publisher's own refusal or failure is rc != 0, not an exception."""
-    from maptour_publisher import cli
+    from maptour_publisher import arcgis_rest, cli
 
     with _lock:
         del _lines[:]
@@ -64,6 +75,15 @@ def publish(zip_path, out_dir, token, portal, smooth_m=0):
     tempfile.tempdir = str(scratch)
     previous = os.environ.get("ARCGIS_TOKEN")
     os.environ["ARCGIS_TOKEN"] = token
+    send = arcgis_rest._request
+
+    def send_unless_cancelled(*args, **kwargs):
+        if _cancel.is_set():
+            # The publisher treats this like any failed request: it stops and records what it had already created.
+            raise arcgis_rest.ArcGISError("cancelled")
+        return send(*args, **kwargs)
+
+    arcgis_rest._request = send_unless_cancelled
     rc = 1
     try:
         with contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
@@ -79,6 +99,7 @@ def publish(zip_path, out_dir, token, portal, smooth_m=0):
                 rc = 1
     finally:
         sink.flush_pending()
+        arcgis_rest._request = send
         tempfile.tempdir = previous_tempdir
         shutil.rmtree(scratch, ignore_errors=True)
         if previous is None:
@@ -97,4 +118,4 @@ def publish(zip_path, out_dir, token, portal, smooth_m=0):
         for line in _lines:
             if line.startswith("error:"):
                 error = line
-    return json.dumps({"rc": rc, "published": published, "error": error})
+    return json.dumps({"rc": rc, "published": published, "error": error, "cancelled": rc != 0 and _cancel.is_set()})
