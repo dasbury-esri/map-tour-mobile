@@ -148,6 +148,7 @@ python3 -m http.server --bind 127.0.0.1 -d ~/maplibre-walk 48123    # then open 
 - One opening chapter for the whole walk, then one per place, in time order.
 - The map: OpenStreetMap tiles, the field-map picture by its four corners, the track (standing-still wander removed,
   smoothed 30 m), the places. Places are shown at about 1:10,000, like the ArcGIS tour.
+- A locator map at the lower right (plain OpenStreetMap, zoom 9, with a box for the main view).
 - Photos are full-size copies with their metadata removed (only the orientation stays).
 - Before putting the folder on a public host: the picture of a field map may be under copyright, and OpenStreetMap's
   public tiles are for light use only.

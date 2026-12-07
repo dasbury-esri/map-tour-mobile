@@ -1272,6 +1272,26 @@ class MapLibreExport(unittest.TestCase):
             self.assertIsNone(after.lat)
             self.assertEqual((after.width, after.height), (before.width, before.height))
 
+    def test_the_copied_page_gets_a_plain_locator_map(self):
+        from maptour_publisher import maplibre
+        from maptour_publisher.bundle import load_bundle, write_bundle
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "t.gpx").write_text(GTM_GPX)
+            write_bundle(load_gpx(d / "t.gpx"), d / "w.trip.zip")
+            (d / "tpl" / "dist").mkdir(parents=True)
+            page = "<head></head>" + "\n".join(old for old, _ in maplibre.LOCATOR_PATCHES)
+            (d / "tpl" / "index.html").write_text(page)
+            maplibre.export(load_bundle(d / "w.trip.zip"), d / "site", d / "tpl")
+            copied = (d / "site" / "index.html").read_text()
+            self.assertEqual(copied.count("config.insetZoom"), 2)
+            self.assertIn("config.insetStyle", copied)
+            locator = json.loads((d / "site" / "map" / "locator.json").read_text())
+            self.assertEqual([x["id"] for x in locator["layers"]], ["osm"])
+            (d / "tpl" / "index.html").write_text("<head></head>changed")
+            notes = maplibre.export(load_bundle(d / "w.trip.zip"), d / "site2", d / "tpl")
+            self.assertTrue(any("locator" in n for n in notes), notes)
+
     def test_page_fixes_credit_label_and_zoom(self):
         from maptour_publisher import maplibre
         self.assertEqual(maplibre._figure("p.jpg", {"attribution": "Photo: Ada"}).count("Photo:"), 1)

@@ -22,9 +22,17 @@ from .exif import _read_exif, PhotoInfo
 from .story import drawn_segment
 
 PLACE_SCALE = 10000  # the map scale the ArcGIS tour uses for each place
-# The template's header has a dark background but takes the light theme's dark text; and with its locator map switched
-# off, the empty box for it still shows at the lower right.
-STYLE_FIXES = "<style>#header, #header h1, #header p { color: #fafafa; } #mapInset { display: none; }</style>\n"
+# The template's header has a dark background but takes the light theme's dark text.
+STYLE_FIXES = "<style>#header, #header h1, #header p { color: #fafafa; }</style>\n"
+# The locator map at the lower right. The template draws it with the story's own style at a continent-wide zoom; these
+# changes to the copied page let config.js give it a plain basemap and a regional zoom.
+LOCATOR_ZOOM = 9
+LOCATOR_PATCHES = (
+    ("style: config.style, //hosted style id", "style: config.insetStyle || config.style, //hosted style id"),
+    ("zoom: 3, // starting zoom", "zoom: config.insetZoom || 3, // starting zoom"),
+    ("insetMap.flyTo({ center: chapter.location.center, zoom: 3 });",
+     "insetMap.flyTo({ center: chapter.location.center, zoom: config.insetZoom || 3 });"),
+)
 TEMPLATE_FILES = ("index.html", "sources.js", "dist", "LICENSE")
 OSM_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
 OSM_CREDIT = "© OpenStreetMap contributors"
@@ -191,11 +199,14 @@ def export(bundle, out: Path, template: Path | None = None, smooth_m: float = 30
             body += _figure(f"photos/{name}", place.photo_meta.get(photo, {}))
         chapters.append(_chapter(f"place-{n}", place.title or f"Place {n}", body, [place.lon, place.lat], _place_zoom(place.lat)))
 
-    config = {"style": "map/style.json", "showMarkers": False, "theme": "light", "inset": False,
+    config = {"style": "map/style.json", "showMarkers": False, "theme": "light", "inset": True,
+              "insetStyle": "map/locator.json", "insetZoom": LOCATOR_ZOOM,
               "use3dTerrain": False, "useCustomLayers": False, "title": trip.title,
               "footer": html.escape(f"Map data {OSM_CREDIT}."), "chapters": chapters}
     (out / "config.js").write_text("var config = " + json.dumps(config, indent=1, ensure_ascii=True) + ";\n")
     (out / "map" / "style.json").write_text(json.dumps(style))
+    (out / "map" / "locator.json").write_text(json.dumps(
+        {"version": 8, "sources": {"osm": sources["osm"]}, "layers": [{"id": "osm", "type": "raster", "source": "osm"}]}))
     (out / "sources.js").write_text("var externalData = {sources: [], layers: []};\n")
     if template:
         for name in TEMPLATE_FILES:
@@ -209,9 +220,15 @@ def export(bundle, out: Path, template: Path | None = None, smooth_m: float = 30
         page = out / "index.html"
         text = page.read_text(encoding="utf-8")
         if "</head>" in text:
-            page.write_text(text.replace("</head>", STYLE_FIXES + "</head>", 1), encoding="utf-8")
+            text = text.replace("</head>", STYLE_FIXES + "</head>", 1)
         else:
             notes.append("the template's page has no </head>: its header colours were left as they are")
+        if all(text.count(old) == 1 for old, _ in LOCATOR_PATCHES):
+            for old, new in LOCATOR_PATCHES:
+                text = text.replace(old, new)
+        else:
+            notes.append("the template's page has changed: its locator map keeps the story's style and a wide zoom")
+        page.write_text(text, encoding="utf-8")
     else:
         notes.append("no --template given: copy the template's index.html and dist/ into the folder")
     notes.append("photos are copied at full size with their metadata (position, time) removed")
