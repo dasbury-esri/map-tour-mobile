@@ -10,6 +10,11 @@
     <!-- Only for the optional background map (OpenStreetMap, satellite or user-added tiles). -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <!-- PathCast demo: "Publish in Termux" asks Termux to run the publisher (docs/publish-from-the-phone.md). -->
+    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
+    <queries>
+        <package android:name="com.termux" />
+    </queries>
 
     <application
         android:name=".App"

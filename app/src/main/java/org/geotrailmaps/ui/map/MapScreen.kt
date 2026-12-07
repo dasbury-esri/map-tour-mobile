@@ -179,7 +179,10 @@ import org.geotrailmaps.ui.RenameDialog
 import org.geotrailmaps.ui.renderMapPicture
 import org.geotrailmaps.ui.exportAndShare
 import org.geotrailmaps.ui.exportRawPositionsAndShare
-import org.geotrailmaps.ui.exportTripAndShare
+import org.geotrailmaps.ui.ExportedFile
+import org.geotrailmaps.ui.TermuxHandoff
+import org.geotrailmaps.ui.exportTripBundle
+import org.geotrailmaps.ui.shareExport
 import org.geotrailmaps.data.TripSelection
 import org.geotrailmaps.data.overlaps
 import org.geotrailmaps.geo.GeoReference
@@ -402,6 +405,9 @@ private fun MapContent(
     var showInfo by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
     var exportingTrip by remember { mutableStateOf(false) }
+    // PathCast: the name a downloaded trip was saved under in Downloads, while the "what next" dialog is open.
+    var savedTrip by remember { mutableStateOf<Pair<String, ExportedFile>?>(null) }
+    var termuxNote by remember { mutableStateOf<String?>(null) }
     /** PathCast: a point just made with + > Photo, whose sheet opens the camera once. */
     var cameraFor by remember { mutableStateOf<String?>(null) }
     val tilePaint = remember { android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG) }
@@ -695,8 +701,12 @@ private fun MapContent(
                 picture = drawn?.first
                 note = if (drawn == null) NoMapPicture.RENDER_FAILED else drawn.second
             }
-            val written = exportTripAndShare(context, name, features, title, pdf, picture) { replaceMessage(it, "Share", SnackbarDuration.Long) }
-            if (!written) showMessage(failed) else note?.let { showMessage(it.message, SnackbarDuration.Long) }
+            val result = exportTripBundle(context, name, features, title, pdf, picture)
+            if (result == null) showMessage(failed) else {
+                // Saved to Downloads: ask what next. Without a Downloads copy there is only the share sheet.
+                if (result.savedAs == null) shareExport(context, result.export) else savedTrip = result.savedAs to result.export
+                note?.let { showMessage(it.message, SnackbarDuration.Long) }
+            }
         } finally {
             pictureFile.delete()
         }
@@ -1503,6 +1513,35 @@ private fun MapContent(
             initial = tripTitle ?: TripSelection.defaultName(session.features, zone, java.util.Locale.getDefault()),
             onRename = { settings.setTripTitle(entry.id, it); tripTitle = it; namingTrip = false },
             onDismiss = { namingTrip = false },
+        )
+    }
+    savedTrip?.let { (savedAs, export) ->
+        val termuxPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            termuxNote = if (granted) TermuxHandoff.publish(context, savedAs) else "PathCast isn't allowed to run commands in Termux. Allow it in the app's permissions."
+            if (termuxNote == null) savedTrip = null
+        }
+        AlertDialog(
+            onDismissRequest = { savedTrip = null; termuxNote = null },
+            title = { Text("Trip saved") },
+            text = {
+                Column {
+                    Text("Saved $savedAs to Downloads.")
+                    if (TermuxHandoff.installed(context)) Text("\"Publish in Termux\" runs the publisher on this phone and asks for your ArcGIS sign-in there.", Modifier.padding(top = 8.dp))
+                    termuxNote?.let { Text(it, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                if (TermuxHandoff.installed(context)) TextButton(onClick = {
+                    if (!TermuxHandoff.hasPermission(context)) termuxPermission.launch(TermuxHandoff.PERMISSION)
+                    else { termuxNote = TermuxHandoff.publish(context, savedAs); if (termuxNote == null) savedTrip = null }
+                }) { Text("Publish in Termux") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { shareExport(context, export); savedTrip = null; termuxNote = null }) { Text("Share…") }
+                    TextButton(onClick = { savedTrip = null; termuxNote = null }) { Text("Close") }
+                }
+            },
         )
     }
     // PathCast: the latest day's points and tracks, titled with its date; earlier days start unticked.

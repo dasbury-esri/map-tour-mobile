@@ -53,6 +53,26 @@ What the trip needs to make a story: places (points, with or without photos) bec
 a track gets a story with an empty Map Tour over the track (add places or geotagged photos in the builder). Use
 `--web-map-only` to make just the web map. The map's picture under the track is the one in the zip.
 
+## The "Publish in Termux" button (demo step, not yet tried)
+
+After **Download trip…**, PathCast saves the zip in Downloads and asks what next: **Publish in Termux**, **Share…**
+or **Close**. The button asks Termux to run the same command as above on that zip, in a new Termux session, with a
+new `~/trips/<name>-<number>` folder each time; you type the ArcGIS username and password there. It is written
+from Termux's RUN_COMMAND wiki page and has not been run on a phone, so expect to adjust it. It needs:
+
+1. The Termux setup above, with the repository cloned at `~/map-tour-mobile` (the default folder of `git clone`).
+2. In Termux, `allow-external-apps=true` in `~/.termux/termux.properties` (create the file if it is missing, then
+   restart Termux):
+   ```
+   mkdir -p ~/.termux
+   echo "allow-external-apps=true" >> ~/.termux/termux.properties
+   termux-reload-settings
+   ```
+3. PathCast's permission to run commands in Termux (the button asks for it the first time; if it does not, open
+   PathCast's app info → Permissions).
+4. Termux able to read Downloads (`termux-setup-storage`, as above). Whether Termux can read a file that PathCast
+   saved was not checked.
+
 ## If something goes wrong
 
 - **`unknown time zone 'America/Los_Angeles'` or `No module named 'tzdata'`** (2026-12-06): Termux's Python has no
