@@ -20,7 +20,7 @@ object TermuxHandoff {
 
     /** Run by bash with the zip's path as $1 and a new folder's name as $2. Quoted, so spaces in names are safe. */
     private const val SCRIPT =
-        "cd \"\$HOME/map-tour-mobile\" && python3 publisher/run.py maptour \"\$1\" --out \"\$HOME/trips/\$2\" --publish --remember-hours 12; " +
+        "cd \"\$HOME/map-tour-mobile\" && python3 publisher/run.py maptour \"\$1\" --out \"\$HOME/trips/\$2\" --publish --smooth-track 30 --remember-hours 12; " +
             "echo; echo 'Done. Press Enter to close.'; read _"
 
     fun installed(context: Context): Boolean = runCatching {

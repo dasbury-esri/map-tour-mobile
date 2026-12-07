@@ -684,7 +684,7 @@ private fun MapContent(
         if (!written) showMessage(failed)
     }
 
-    fun exportTrip(name: String, features: List<Feature>, includeMap: Boolean, wholeMap: Boolean, publish: Boolean, failed: String) = scope.launch {
+    fun exportTrip(name: String, features: List<Feature>, includeMap: Boolean, wholeMap: Boolean, publish: Boolean, smooth: Boolean, failed: String) = scope.launch {
         val pdf = if (includeMap && !entry.offMap) session.library.pdfFile(entry.id) else null
         // The map's picture (for a web map layer) is drawn off the main thread, and left out with a note if it can't be.
         val pictureFile = File.createTempFile("map-picture", ".jpg", context.cacheDir)
@@ -706,7 +706,7 @@ private fun MapContent(
                 // Saved to Downloads: ask what next. Without a Downloads copy there is only the share sheet.
                 if (publish) {
                     // Chosen in the Download dialog: straight to publishing, no second dialog.
-                    (context.applicationContext as org.geotrailmaps.App).inAppPublish.start(result.export.file)
+                    (context.applicationContext as org.geotrailmaps.App).inAppPublish.start(result.export.file, smooth)
                     result.savedAs?.let { showMessage("Saved $it to Downloads.") }
                 } else if (result.savedAs == null) shareExport(context, result.export) else savedTrip = result.savedAs to result.export
                 note?.let { showMessage(it.message, SnackbarDuration.Long) }
@@ -1533,7 +1533,7 @@ private fun MapContent(
                 Column {
                     Text("Saved $savedAs to Downloads.")
                     Text(
-                        if (signedIn) "\"Publish to ArcGIS\" makes a draft story and a web map in your account. Keep PathCast open while it runs."
+                        if (signedIn) "\"Publish to ArcGIS\" makes a draft story and a web map (with the track smoothed) in your account. Keep PathCast open while it runs."
                         else "To publish from PathCast, sign in first: Settings → ArcGIS → Sign in.",
                         Modifier.padding(top = 8.dp),
                     )
@@ -1560,9 +1560,9 @@ private fun MapContent(
             title = "Download trip",
             onDownload = { _, _, _ -> },
             onDismiss = { exportingTrip = false },
-            onDownloadTrip = { name, chosen, includeMap, wholeMap, publish ->
+            onDownloadTrip = { name, chosen, includeMap, wholeMap, publish, smooth ->
                 exportingTrip = false
-                exportTrip(name, chosen, includeMap, wholeMap, publish, "Couldn't export the trip. Storage may be full.")
+                exportTrip(name, chosen, includeMap, wholeMap, publish, smooth, "Couldn't export the trip. Storage may be full.")
             },
             canPublish = (context.applicationContext as org.geotrailmaps.App).signIn.state.collectAsState().value is org.geotrailmaps.signin.SignIn.State.SignedIn,
             tripOnly = true,

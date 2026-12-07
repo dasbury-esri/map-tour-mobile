@@ -831,6 +831,20 @@ class InAppPublishWrapper(unittest.TestCase):
         self.assertNotIn("token", self.wrapper.progress().lower())
         self.assertTrue(all(c[2].get("token") in ("T", b"T") for c in FakeArcGIS.calls if c[0] == "POST"))
 
+    def test_smoothing_reaches_the_published_track(self):
+        zigzag = [(-122.2 + i * 0.0001, 37.8 + (0.00008 if i % 2 else 0)) for i in range(40)]
+        gpx = ('<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>'
+               + "".join(f'<trkpt lat="{y}" lon="{x}"/>' for x, y in zigzag) + "</trkseg></trk></gpx>")
+        tracks = []
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "z.gpx").write_text(gpx)
+            for n, metres in enumerate((0, 30)):
+                result = json.loads(self.wrapper.publish(d / "z.gpx", d / str(n) / "build", "T", self.portal, metres))
+                self.assertEqual(result["rc"], 0, result)
+                tracks.append((d / str(n) / "build" / "webmap.json").read_text())
+        self.assertNotEqual(tracks[0], tracks[1])
+
     def test_a_published_zip_leaves_no_unpacked_copy(self):
         """In the app Python never exits, so the publisher's exit-time clean-up would never run."""
         from maptour_publisher.bundle import write_bundle

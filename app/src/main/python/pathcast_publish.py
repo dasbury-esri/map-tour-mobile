@@ -48,8 +48,8 @@ def progress():
         return "\n".join(_lines)
 
 
-def publish(zip_path, out_dir, token, portal):
-    """Publish the trip zip. Returns JSON text: {"rc": 0 or more, "published": the publisher's published.json or null,
+def publish(zip_path, out_dir, token, portal, smooth_m=0):
+    """Publish the trip zip. smooth_m > 0 smooths the drawn track (the publisher's --smooth-track). Returns JSON text: {"rc": 0 or more, "published": the publisher's published.json or null,
     "error": the last line starting 'error:' or null}. The publisher's own refusal or failure is rc != 0, not an exception."""
     from maptour_publisher import cli
 
@@ -68,7 +68,10 @@ def publish(zip_path, out_dir, token, portal):
     try:
         with contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
             try:
-                rc = cli.main(["maptour", str(zip_path), "--out", str(out_dir), "--publish", "--portal", portal])
+                args = ["maptour", str(zip_path), "--out", str(out_dir), "--publish", "--portal", portal]
+                if smooth_m > 0:
+                    args += ["--smooth-track", str(smooth_m)]
+                rc = cli.main(args)
             except SystemExit as e:  # the argument parser exits instead of returning
                 rc = e.code if isinstance(e.code, int) else 2
             except Exception as e:  # anything unexpected: say what, without a traceback full of paths

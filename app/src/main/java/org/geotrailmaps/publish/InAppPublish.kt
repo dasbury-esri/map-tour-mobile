@@ -25,6 +25,11 @@ import java.io.File
 class InAppPublish(private val context: Context, private val signIn: SignIn) {
     class Item(val type: String, val id: String, val title: String)
 
+    companion object {
+        /** The publisher's --smooth-track value when smoothing is on: meant like ArcGIS Pro's PAEK tolerance. */
+        const val SMOOTH_METRES = 30
+    }
+
     sealed class State {
         object Idle : State()
         data class Running(val log: String) : State()
@@ -45,13 +50,14 @@ class InAppPublish(private val context: Context, private val signIn: SignIn) {
         if (!isRunning()) _state.value = State.Idle
     }
 
-    fun start(zip: File) {
+    /** [smooth] draws the track smoothed in the web map; the trip bundle and its places keep the GPS positions. */
+    fun start(zip: File, smooth: Boolean = true) {
         if (isRunning()) return
         _state.value = State.Running("Signing in…")
-        scope.launch { publish(zip) }
+        scope.launch { publish(zip, smooth) }
     }
 
-    private suspend fun publish(zip: File) {
+    private suspend fun publish(zip: File, smooth: Boolean) {
         val root = File(context.cacheDir, "publish")
         try {
             val signed = try {
@@ -80,7 +86,7 @@ class InAppPublish(private val context: Context, private val signIn: SignIn) {
                 }
             }
             val answer = try {
-                withContext(Dispatchers.IO) { module.callAttr("publish", zip.path, out.path, token, portal).toString() }
+                withContext(Dispatchers.IO) { module.callAttr("publish", zip.path, out.path, token, portal, if (smooth) SMOOTH_METRES else 0).toString() }
             } finally {
                 poller.cancel()
             }
