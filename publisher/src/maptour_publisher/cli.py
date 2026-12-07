@@ -160,7 +160,7 @@ def cmd_maplibre(args) -> int:
         print(f"warning: {w}", file=sys.stderr)
     for note in maplibre.export(bundle, args.out, args.template, args.smooth_track):
         print(f"note: {note}")
-    print(f"Wrote {args.out}. To look at it: python3 -m http.server --bind 127.0.0.1 -d {args.out} 8000, then http://localhost:8000")
+    print(f"Wrote {args.out}. To look at it: python3 -m http.server --bind 127.0.0.1 -d {args.out} 48123, then http://localhost:48123")
     return 0
 
 

@@ -142,7 +142,7 @@ Writes a trip bundle as a static site for [maplibre-storymap](https://github.com
 ```
 git clone --depth 1 https://github.com/digidem/maplibre-storymap.git ~/maplibre-storymap-template
 python3 publisher/run.py maplibre walk.trip.zip --out ~/maplibre-walk --template ~/maplibre-storymap-template
-python3 -m http.server --bind 127.0.0.1 -d ~/maplibre-walk 8000    # then open http://localhost:8000
+python3 -m http.server --bind 127.0.0.1 -d ~/maplibre-walk 48123    # then open http://localhost:48123
 ```
 
 - One opening chapter for the whole walk, then one per place, in time order.
