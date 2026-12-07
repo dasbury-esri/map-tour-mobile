@@ -70,6 +70,8 @@ class App : Application() {
     val library by lazy { MapLibrary(this) }
     val settings by lazy { Settings(this) }
     val tracker by lazy { LocationTracker(this) }
+    /** PathCast: the ArcGIS sign-in (ADR-004). */
+    val signIn by lazy { org.geotrailmaps.signin.SignIn(this) }
     val basemap by lazy { BasemapTiles(this) }
 }
 
@@ -91,6 +93,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
+        // The ArcGIS sign-in coming back from the browser is not a file to open.
+        val signIn = (application as App).signIn
+        if (intent?.action == Intent.ACTION_VIEW && signIn.isRedirect(intent.data)) {
+            signIn.handleRedirect(intent.data!!)
+            return
+        }
         val uri = when (intent?.action) {
             Intent.ACTION_VIEW -> intent.data
             Intent.ACTION_SEND -> intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)

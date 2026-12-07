@@ -172,6 +172,9 @@ fun SettingsScreen(settings: Settings, onBack: () -> Unit) {
                 trailingContent = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null) },
                 modifier = Modifier.clickable { uriHandler.openUri(PRIVACY_POLICY_URL) },
             )
+            // PathCast: the ArcGIS sign-in that publishing from the app will use (ADR-004).
+            SectionTitle("ArcGIS")
+            ArcGisSignInRow()
             SectionTitle("Routes")
             Text(
                 "$ROUTE_NOTICE_TITLE\n\n$ROUTE_NOTICE_TEXT",
@@ -188,6 +191,33 @@ fun SettingsScreen(settings: Settings, onBack: () -> Unit) {
             )
         }
     }
+}
+
+@Composable
+private fun ArcGisSignInRow() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val activity = androidx.activity.compose.LocalActivity.current
+    val signIn = (context.applicationContext as org.geotrailmaps.App).signIn
+    val state by signIn.state.collectAsState()
+    val signedIn = state as? org.geotrailmaps.signin.SignIn.State.SignedIn
+    ListItem(
+        headlineContent = { Text(if (signedIn != null) "Signed in to ArcGIS" else "Sign in to ArcGIS") },
+        supportingContent = {
+            Text(
+                when (val s = state) {
+                    is org.geotrailmaps.signin.SignIn.State.SignedIn -> "${s.username} (${s.portal.removePrefix("https://")}). Sign out forgets it on this phone."
+                    is org.geotrailmaps.signin.SignIn.State.Working -> "Waiting for the browser…"
+                    is org.geotrailmaps.signin.SignIn.State.Failed -> "Didn't sign in: ${s.message}"
+                    else -> "Opens ArcGIS in your browser. PathCast never sees your password."
+                },
+            )
+        },
+        trailingContent = {
+            TextButton(onClick = { if (signedIn != null) signIn.signOut() else signIn.start(activity ?: context) }) {
+                Text(if (signedIn != null) "Sign out" else "Sign in")
+            }
+        },
+    )
 }
 
 @Composable
