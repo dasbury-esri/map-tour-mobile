@@ -54,13 +54,42 @@ class InAppPublish(private val context: Context, private val signIn: SignIn) {
         context.getSystemService(NotificationManager::class.java).cancel(PublishService.RESULT_ID)
     }
 
-    /** [smooth] draws the track smoothed in the web map; the trip bundle and its places keep the GPS positions. */
-    fun start(zip: File, smooth: Boolean = true) {
+    /** True between [prepare] and [start] or [abort]. Used from the main thread only. */
+    private var preparing = false
+
+    /**
+     * For a publish that must first write the trip: call while the user's tap is still on screen, so that
+     * [PublishService] can start (Android refuses it from the background). [start] or [abort] must follow.
+     */
+    fun prepare() {
         if (isRunning()) return
-        _state.value = State.Running("Signing in…")
+        preparing = true
+        begin("Preparing the trip…")
+    }
+
+    /** The trip could not be written after [prepare]. Does nothing otherwise. */
+    fun abort(message: String) {
+        if (!preparing) return
+        preparing = false
+        _state.value = State.Failed(message, emptyList(), "")
+    }
+
+    private fun begin(line: String) {
+        _state.value = State.Running(line)
         context.getSystemService(NotificationManager::class.java).cancel(PublishService.RESULT_ID)
         // Android refuses to start the service if the app is already in the background; publish anyway, unprotected.
         runCatching { context.startForegroundService(Intent(context, PublishService::class.java)) }
+    }
+
+    /** [smooth] draws the track smoothed in the web map; the trip bundle and its places keep the GPS positions. */
+    fun start(zip: File, smooth: Boolean = true) {
+        if (preparing) {
+            preparing = false
+            _state.value = State.Running("Signing in…")
+        } else {
+            if (isRunning()) return
+            begin("Signing in…")
+        }
         scope.launch { publish(zip, smooth) }
     }
 

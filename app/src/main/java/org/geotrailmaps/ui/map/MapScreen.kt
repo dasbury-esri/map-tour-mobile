@@ -685,9 +685,19 @@ private fun MapContent(
     }
 
     fun exportTrip(name: String, features: List<Feature>, includeMap: Boolean, wholeMap: Boolean, publish: Boolean, smooth: Boolean, failed: String) = scope.launch {
+        val publisher = (context.applicationContext as org.geotrailmaps.App).inAppPublish
+        // The background service starts now, while the tap is still on screen: Android refuses it once the user has left,
+        // and drawing the map's picture takes long enough for that.
+        if (publish) publisher.prepare()
+        var handedOver = false
         val pdf = if (includeMap && !entry.offMap) session.library.pdfFile(entry.id) else null
         // The map's picture (for a web map layer) is drawn off the main thread, and left out with a note if it can't be.
-        val pictureFile = File.createTempFile("map-picture", ".jpg", context.cacheDir)
+        val pictureFile = runCatching { File.createTempFile("map-picture", ".jpg", context.cacheDir) }.getOrNull()
+        if (pictureFile == null) {
+            if (publish) publisher.abort(failed)
+            showMessage(failed)
+            return@launch
+        }
         var picture: org.geotrailmaps.data.TripBundle.MapImage? = null
         var note: NoMapPicture? = null
         try {
@@ -706,13 +716,16 @@ private fun MapContent(
                 // Saved to Downloads: ask what next. Without a Downloads copy there is only the share sheet.
                 if (publish) {
                     // Chosen in the Download dialog: straight to publishing, no second dialog.
-                    (context.applicationContext as org.geotrailmaps.App).inAppPublish.start(result.export.file, smooth)
+                    publisher.start(result.export.file, smooth)
+                    handedOver = true
                     result.savedAs?.let { showMessage("Saved $it to Downloads.") }
                 } else if (result.savedAs == null) shareExport(context, result.export) else savedTrip = result.savedAs to result.export
                 note?.let { showMessage(it.message, SnackbarDuration.Long) }
             }
         } finally {
             pictureFile.delete()
+            // A failed export, or leaving the map while it was drawn, must not leave the publish waiting for ever.
+            if (publish && !handedOver) publisher.abort("The trip couldn't be prepared, so nothing was published. Try Download trip… again.")
         }
     }
 
