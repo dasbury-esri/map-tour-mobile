@@ -7,7 +7,7 @@ confidential: false
 state: active
 health: green
 priority: 0
-next_action: "Owner: build main once GitHub Actions is back and install it; delete the test stories and web maps. Then: privacy policy for sign-in and uploads, AI alt text, open exporters."
+next_action: "Owner: install build .23 and check a publish; delete the test stories and web maps. Then: privacy policy for sign-in and uploads, AI alt text, open exporters."
 updated: 2026-12-07
 extra:
   agents: [copilot-enterprise, claude]
@@ -31,7 +31,7 @@ publishes the trip as a private draft ArcGIS StoryMaps Map Tour with a web map, 
 owner's phone with build `.21` (four places with photos and a map picture, under 10 seconds; the story opened in the
 builder on a computer). The app signs in with OAuth PKCE (ADR-004, proposed) and runs the project's Python publisher
 through Chaquopy. The same publisher also runs from a computer or Termux. `main` carries the in-app publish since the
-merge `7e8169a`, which was made during a GitHub Actions outage: **`main` has not been built since**. Not yet done: an
+merge `7e8169a`; build `.23` of `main` (commit `fb211d8`, pre-release) compiled and passed its tests on 2026-12-07 and is not yet tried on the phone. Not yet done: an
 organisation or social sign-in completed, a long publish with the app in the background, a privacy policy that
 mentions sign-in and uploads, AI alt text, open exporters. Open owner decisions: the permanent app name, package and
 icon; whether the repo moves out of `dasbury-esri`; older logs that name personal machines. The ranked list is
