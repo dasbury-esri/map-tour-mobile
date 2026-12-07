@@ -57,6 +57,9 @@ import org.geotrailmaps.render.BasemapSource
 import org.geotrailmaps.render.CustomBasemap
 import org.geotrailmaps.render.Tile
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -171,6 +174,25 @@ fun SettingsScreen(settings: Settings, onBack: () -> Unit) {
                 supportingContent = { Text("Opens on GitHub") },
                 trailingContent = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null) },
                 modifier = Modifier.clickable { uriHandler.openUri(PRIVACY_POLICY_URL) },
+            )
+            // SPIKE (branch spike/chaquopy): is Python running inside the app, and can it reach ArcGIS over HTTPS?
+            var pythonCheck by rememberSaveable { mutableStateOf("Tap to run") }
+            val pythonScope = androidx.compose.runtime.rememberCoroutineScope()
+            val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+            ListItem(
+                headlineContent = { Text("Python check (spike)") },
+                supportingContent = { Text(pythonCheck) },
+                modifier = Modifier.clickable {
+                    pythonCheck = "Running…"
+                    pythonScope.launch {
+                        pythonCheck = withContext(Dispatchers.IO) {
+                            runCatching {
+                                if (!com.chaquo.python.Python.isStarted()) com.chaquo.python.Python.start(com.chaquo.python.android.AndroidPlatform(appContext))
+                                com.chaquo.python.Python.getInstance().getModule("spike").callAttr("check").toString()
+                            }.getOrElse { "Failed: ${it.javaClass.simpleName}: ${it.message}" }
+                        }
+                    }
+                },
             )
             // PathCast: the ArcGIS sign-in that publishing from the app will use (ADR-004).
             SectionTitle("ArcGIS")

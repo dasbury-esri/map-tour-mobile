@@ -1,0 +1,109 @@
+package org.geotrailmaps.publish
+
+import android.content.Context
+import com.chaquo.python.Python
+import com.chaquo.python.android.AndroidPlatform
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.geotrailmaps.signin.SignIn
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * PathCast: publishes a trip zip to ArcGIS from inside the app (docs/decisions/ADR-004). The publisher is the
+ * project's Python code, run by Chaquopy; the access token comes from [SignIn]. Runs in the app's own scope, so it
+ * goes on if the dialog is closed, but not if Android stops the app: the dialog asks the user to keep PathCast open.
+ * Written on the spike/chaquopy branch; not yet tried on a phone.
+ */
+class InAppPublish(private val context: Context, private val signIn: SignIn) {
+    class Item(val type: String, val id: String, val title: String)
+
+    sealed class State {
+        object Idle : State()
+        data class Running(val log: String) : State()
+        /** [builderUrl] is the draft story's editor, or the web map's item page if only a web map was made. */
+        data class Done(val builderUrl: String?, val items: List<Item>, val log: String) : State()
+        /** [items] were created before the failure and stay in ArcGIS until the owner deletes them. */
+        data class Failed(val message: String, val items: List<Item>, val log: String) : State()
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val _state = MutableStateFlow<State>(State.Idle)
+    val state: StateFlow<State> = _state
+
+    fun isRunning() = _state.value is State.Running
+
+    /** Closes the result. A run in progress is not stopped. */
+    fun dismiss() {
+        if (!isRunning()) _state.value = State.Idle
+    }
+
+    fun start(zip: File) {
+        if (isRunning()) return
+        _state.value = State.Running("Signing in…")
+        scope.launch { publish(zip) }
+    }
+
+    private suspend fun publish(zip: File) {
+        val root = File(context.cacheDir, "publish")
+        try {
+            val signed = try {
+                signIn.accessToken()
+            } catch (e: java.io.IOException) {
+                _state.value = State.Failed("Couldn't reach ArcGIS to check your sign-in: ${e.message ?: e.javaClass.simpleName}", emptyList(), "")
+                return
+            }
+            if (signed == null) {
+                _state.value = State.Failed("You're not signed in. Open Settings → ArcGIS → Sign in, then publish again.", emptyList(), "")
+                return
+            }
+            val (token, portal) = signed
+            root.deleteRecursively()
+            val out = File(root, "run-${System.currentTimeMillis()}")
+            if (!Python.isStarted()) Python.start(AndroidPlatform(context.applicationContext))
+            val module = Python.getInstance().getModule("pathcast_publish")
+            _state.value = State.Running("Starting…")
+            val poller = scope.launch(Dispatchers.IO) {
+                while (isActive) {
+                    delay(400)
+                    val log = runCatching { module.callAttr("progress").toString() }.getOrNull() ?: continue
+                    if (log.isNotEmpty() && _state.value is State.Running) _state.value = State.Running(log)
+                }
+            }
+            val answer = try {
+                withContext(Dispatchers.IO) { module.callAttr("publish", zip.path, out.path, token, portal).toString() }
+            } finally {
+                poller.cancel()
+            }
+            val log = module.callAttr("progress").toString()
+            val json = JSONObject(answer)
+            val items = json.optJSONObject("published")?.optJSONArray("items")?.let { a ->
+                (0 until a.length()).map { i -> a.getJSONObject(i).let { Item(it.optString("type"), it.optString("id"), it.optString("title")) } }
+            }.orEmpty()
+            _state.value = if (json.optInt("rc", 1) == 0) {
+                State.Done(builderUrl(portal, items), items, log)
+            } else {
+                State.Failed(json.optString("error").takeIf { it.isNotBlank() && it != "null" }?.removePrefix("error: ") ?: "The publisher stopped without saying why.", items, log)
+            }
+        } catch (e: Exception) {
+            _state.value = State.Failed("${e.javaClass.simpleName}: ${e.message ?: "no message"}", emptyList(), "")
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    private fun builderUrl(portal: String, items: List<Item>): String? {
+        items.firstOrNull { it.type == "StoryMap" }?.let {
+            // The story builder lives at storymaps.arcgis.com for ArcGIS Online; a portal's own address is not known here.
+            return if (portal.trimEnd('/') == "https://www.arcgis.com") "https://storymaps.arcgis.com/stories/${it.id}/edit" else "${portal.trimEnd('/')}/home/item.html?id=${it.id}"
+        }
+        return items.firstOrNull()?.let { "${portal.trimEnd('/')}/home/item.html?id=${it.id}" }
+    }
+}

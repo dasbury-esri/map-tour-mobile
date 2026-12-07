@@ -1,0 +1,87 @@
+"""PathCast: the in-app publish (docs/decisions/ADR-004). The app calls publish() on a trip zip with the access
+token from its ArcGIS sign-in, and polls progress() for the lines the publisher prints.
+
+This is a thin layer over maptour_publisher.cli: the publisher is the same code the command line runs. The token
+goes in through ARCGIS_TOKEN for the duration of the call only and is not written anywhere.
+"""
+import contextlib
+import io
+import json
+import os
+import threading
+from pathlib import Path
+
+_lines = []
+_lock = threading.Lock()
+
+
+class _Lines(io.TextIOBase):
+    """A file-like object that keeps each printed line for progress()."""
+
+    def __init__(self):
+        self._pending = ""
+
+    def writable(self):
+        return True
+
+    def write(self, text):
+        self._pending += text
+        while "\n" in self._pending:
+            line, self._pending = self._pending.split("\n", 1)
+            if line.strip():
+                with _lock:
+                    _lines.append(line.rstrip())
+        return len(text)
+
+    def flush_pending(self):
+        if self._pending.strip():
+            with _lock:
+                _lines.append(self._pending.rstrip())
+        self._pending = ""
+
+
+def progress():
+    """Everything the publisher has printed so far, one line per line."""
+    with _lock:
+        return "\n".join(_lines)
+
+
+def publish(zip_path, out_dir, token, portal):
+    """Publish the trip zip. Returns JSON text: {"rc": 0 or more, "published": the publisher's published.json or null,
+    "error": the last line starting 'error:' or null}. The publisher's own refusal or failure is rc != 0, not an exception."""
+    from maptour_publisher import cli
+
+    with _lock:
+        del _lines[:]
+    sink = _Lines()
+    previous = os.environ.get("ARCGIS_TOKEN")
+    os.environ["ARCGIS_TOKEN"] = token
+    rc = 1
+    try:
+        with contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
+            try:
+                rc = cli.main(["maptour", str(zip_path), "--out", str(out_dir), "--publish", "--portal", portal])
+            except SystemExit as e:  # the argument parser exits instead of returning
+                rc = e.code if isinstance(e.code, int) else 2
+            except Exception as e:  # anything unexpected: say what, without a traceback full of paths
+                print("error: %s: %s" % (type(e).__name__, e))
+                rc = 1
+    finally:
+        sink.flush_pending()
+        if previous is None:
+            os.environ.pop("ARCGIS_TOKEN", None)
+        else:
+            os.environ["ARCGIS_TOKEN"] = previous
+    published = None
+    record = Path(out_dir) / "published.json"
+    if record.is_file():
+        try:
+            published = json.loads(record.read_text(encoding="utf-8"))
+        except ValueError:
+            published = None
+    error = None
+    with _lock:
+        for line in _lines:
+            if line.startswith("error:"):
+                error = line
+    return json.dumps({"rc": rc, "published": published, "error": error})

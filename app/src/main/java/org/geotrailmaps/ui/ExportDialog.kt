@@ -62,7 +62,9 @@ fun ExportDialog(
     /** Gets the name without extension. */
     onDownloadRaw: ((name: String) -> Unit)? = null,
     /** PathCast: offers "Trip", a trip bundle for the publisher; gets the name without extension and the chosen features. */
-    onDownloadTrip: ((name: String, features: List<Feature>, includeMap: Boolean, wholeMap: Boolean) -> Unit)? = null,
+    onDownloadTrip: ((name: String, features: List<Feature>, includeMap: Boolean, wholeMap: Boolean, publish: Boolean) -> Unit)? = null,
+    /** PathCast: offers "Publish to ArcGIS after downloading": null = not offered, false = offered but not signed in, true = can publish. */
+    canPublish: Boolean? = null,
     /** PathCast: size of the map's PDF, offered as "Include the map" in a trip; null when there is none. */
     mapPdfBytes: Long? = null,
     /** PathCast: only the trip format (with [onDownloadTrip]); the name is the trip's title too. */
@@ -78,6 +80,7 @@ fun ExportDialog(
     var includeMap by rememberSaveable { mutableStateOf(true) }
     // PathCast: the map's picture shows the area around the trip (sharper) unless the whole map is chosen (softer).
     var wholeMap by rememberSaveable { mutableStateOf(false) }
+    var publish by rememberSaveable { mutableStateOf(false) }
     // The ones unticked, so a feature added while this is open (a track being recorded) is included.
     val unticked = remember { mutableStateMapOf<String, Boolean>().apply { initiallyUnticked.forEach { put(it, true) } } }
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
@@ -158,6 +161,19 @@ fun ExportDialog(
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
+                        if (trip && canPublish != null) {
+                            HorizontalDivider()
+                            if (canPublish) CheckRow(if (publish) ToggleableState.On else ToggleableState.Off, onClick = { publish = !publish }) {
+                                Text("Publish to ArcGIS after downloading", style = MaterialTheme.typography.bodyMedium)
+                            } else Text(
+                                "To publish from here, sign in first: Settings → ArcGIS → Sign in.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            if (canPublish && publish) Text(
+                                "Makes a private draft story and web map in your ArcGIS account. Keep PathCast open while it runs.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
                         if (features.size > 1 && !raw) {
                             HorizontalDivider()
                             CheckRow(toggleState(picked, features.size), onClick = { setAll(features, picked < features.size) }) {
@@ -202,9 +218,9 @@ fun ExportDialog(
                 enabled = fileName.isNotEmpty() && (raw || picked > 0),
                 onClick = {
                     val chosen = features.filter { it.id !in unticked }
-                    if (raw) onDownloadRaw?.invoke(fileName) else if (trip) onDownloadTrip?.invoke(fileName, chosen, includeMap && mapPdfBytes != null, wholeMap) else onDownload(fileName, kml, chosen)
+                    if (raw) onDownloadRaw?.invoke(fileName) else if (trip) onDownloadTrip?.invoke(fileName, chosen, includeMap && mapPdfBytes != null, wholeMap, canPublish == true && publish) else onDownload(fileName, kml, chosen)
                 },
-            ) { Text("Download") }
+            ) { Text(if (trip && canPublish == true && publish) "Download and publish" else "Download") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )

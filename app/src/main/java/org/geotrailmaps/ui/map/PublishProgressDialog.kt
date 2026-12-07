@@ -1,0 +1,113 @@
+package org.geotrailmaps.ui.map
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
+import org.geotrailmaps.publish.InAppPublish
+
+/** PathCast (spike/chaquopy): progress and result of publishing from inside the app. Shows nothing when idle. */
+@Composable
+fun PublishProgressDialog(publish: InAppPublish) {
+    val state by publish.state.collectAsState()
+    val context = LocalContext.current
+    val view = LocalView.current
+    val running = state is InAppPublish.State.Running
+    // The phone's screen stays on while it publishes: a locked phone may stop the app.
+    DisposableEffect(running) {
+        view.keepScreenOn = running
+        onDispose { view.keepScreenOn = false }
+    }
+    when (val s = state) {
+        InAppPublish.State.Idle -> Unit
+        is InAppPublish.State.Running -> AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Publishing to ArcGIS") },
+            text = {
+                Column {
+                    Text("Keep PathCast open until this finishes. Photos and the map picture can take a few minutes.")
+                    LinearProgressIndicator(Modifier.padding(top = 12.dp))
+                    Text(s.log.lines().takeLast(8).joinToString("\n"), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {},
+        )
+        is InAppPublish.State.Done -> {
+            // The StoryMaps builder refuses a phone ("This screen size is too small", seen 2026-12-07, portrait and
+            // landscape), so on a small screen the link is offered to send to a computer instead. The limit here is a
+            // guess at a tablet; Esri's own figure was not looked up.
+            val config = LocalConfiguration.current
+            val story = s.items.any { it.type == "StoryMap" }
+            val builderFits = config.smallestScreenWidthDp >= 600 && maxOf(config.screenWidthDp, config.screenHeightDp) >= 1024
+            val url = s.builderUrl
+            AlertDialog(
+                onDismissRequest = { publish.dismiss() },
+                title = { Text(if (story) "Draft story created" else "Web map created") },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        Text(
+                            when {
+                                !story -> "It is private until you share it."
+                                builderFits -> "Open it in the builder, check it, then publish it from there. It is private until you do."
+                                else -> "The StoryMaps builder needs a bigger screen than this one. Finish the story on a computer: sign in at " +
+                                    "storymaps.arcgis.com with the same account, or send yourself the link. It is private until you publish it."
+                            },
+                        )
+                        s.items.forEach { Text("${it.type}: ${it.title}", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall) }
+                    }
+                },
+                confirmButton = {
+                    if (url != null && (!story || builderFits)) TextButton(onClick = {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        publish.dismiss()
+                    }) { Text(if (story) "Open in the builder" else "Open the web map") }
+                    else if (url != null) TextButton(onClick = {
+                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url)
+                        context.startActivity(Intent.createChooser(send, "Send the story's link").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }) { Text("Share link…") }
+                },
+                dismissButton = {
+                    Row {
+                        if (url != null && story && !builderFits) TextButton(onClick = {
+                            context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Story link", url))
+                        }) { Text("Copy link") }
+                        TextButton(onClick = { publish.dismiss() }) { Text("Close") }
+                    }
+                },
+            )
+        }
+        is InAppPublish.State.Failed -> AlertDialog(
+            onDismissRequest = { publish.dismiss() },
+            title = { Text("Couldn't publish") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(s.message)
+                    if (s.items.isNotEmpty()) {
+                        Text("These were created before it stopped, and are still in your ArcGIS account:", Modifier.padding(top = 8.dp))
+                        s.items.forEach { Text("${it.type}: ${it.title} (${it.id})", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall) }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { publish.dismiss() }) { Text("Close") } },
+        )
+    }
+}
