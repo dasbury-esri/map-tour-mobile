@@ -15,6 +15,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.geotrailmaps.signin.SignIn
+import org.geotrailmaps.ui.saveTripToDownloads
 import org.json.JSONObject
 import java.io.File
 
@@ -63,6 +64,15 @@ class InAppPublish(private val context: Context, private val signIn: SignIn) {
     @Volatile
     private var cancelRequested = false
 
+    /** The trip file of the latest publish, and whether Downloads already has a copy: for "Save a copy" after a failure. */
+    private var zipFile: File? = null
+    private var zipSaved = false
+
+    fun canSaveCopy() = !zipSaved && zipFile?.isFile == true
+
+    /** The name the copy was saved under, or null if it couldn't be. */
+    suspend fun saveCopy(): String? = zipFile?.let { saveTripToDownloads(context, it) }?.also { zipSaved = true }
+
     /**
      * For a publish that must first write the trip: call while the user's tap is still on screen, so that
      * [PublishService] can start (Android refuses it from the background). [start] or [abort] must follow.
@@ -71,7 +81,7 @@ class InAppPublish(private val context: Context, private val signIn: SignIn) {
         if (isRunning()) return null
         preparing = true
         run++
-        begin("Preparing the trip…")
+        begin("Preparing the tour…")
         return run
     }
 
@@ -105,6 +115,7 @@ class InAppPublish(private val context: Context, private val signIn: SignIn) {
 
     private fun begin(line: String) {
         cancelRequested = false
+        zipFile = null
         _state.value = State.Running(line)
         context.getSystemService(NotificationManager::class.java).cancel(PublishService.RESULT_ID)
         // Android refuses to start the service if the app is already in the background; publish anyway, unprotected.
@@ -112,7 +123,7 @@ class InAppPublish(private val context: Context, private val signIn: SignIn) {
     }
 
     /** [smooth] draws the track smoothed in the web map; the trip bundle and its places keep the GPS positions. */
-    fun start(zip: File, smooth: Boolean = true, ticket: Int? = null) {
+    fun start(zip: File, smooth: Boolean = true, ticket: Int? = null, alreadySaved: Boolean = false) {
         if (ticket != null) {
             // Prepared earlier: drop it if it was cancelled meanwhile.
             if (!preparing || ticket != run) return
@@ -122,6 +133,8 @@ class InAppPublish(private val context: Context, private val signIn: SignIn) {
             if (isRunning()) return
             begin("Signing in…")
         }
+        zipFile = zip
+        zipSaved = alreadySaved
         scope.launch { publish(zip, smooth) }
     }
 

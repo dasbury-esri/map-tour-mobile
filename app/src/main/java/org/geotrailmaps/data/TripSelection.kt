@@ -7,7 +7,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 
-// PathCast: what "Download trip" picks by default. A map (an off-map area especially) can
+// PathCast: what "Publish tour" picks by default. A map (an off-map area especially) can
 // hold several outings; the trip is the latest day's. Kept apart from upstream's files.
 
 object TripSelection {
@@ -31,7 +31,7 @@ object TripSelection {
         }.map { it.id }.toSet()
     }
 
-    /** The default title, also the file name: "Trip, Dec 5, 2026" for the latest day, else "Trip". */
+    /** The default title, also the file name: "Tour, Dec 5, 2026" for the latest day, else "Tour". */
     fun defaultName(features: List<Feature>, zone: ZoneId, locale: Locale): String =
-        latestDay(features, zone)?.let { "Trip, " + DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(it) } ?: "Trip"
+        latestDay(features, zone)?.let { "Tour, " + DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(it) } ?: "Tour"
 }

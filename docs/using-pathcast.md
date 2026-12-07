@@ -10,8 +10,8 @@ Written from the owner's field tests; if a screen has moved, fix it here.
   shifted to GPS coordinates when they are in the continental United States. Elsewhere, and for other
   older datums, the app shows an older-datum warning and your position is off by tens of metres.
 - Start recording a track (the record button on the map).
-- **Name the trip:** tap the map's name at the top, or ⋮ → **Name this trip…**. The name shows under the
-  map's name and is the default title for Download trip… and the story.
+- **Name the trip:** tap the map's name at the top, or ⋮ → **Name this tour…**. The name shows under the
+  map's name and is the default title for Publish tour… and the story.
 
 ## On the walk
 
@@ -38,7 +38,7 @@ Written from the owner's field tests; if a screen has moved, fix it here.
     trim (+N points)**: the cut parts come back, with their times, the moving time and the climb. Trimming
     again still undoes to the original. Downloads and the published trip use only the kept part. Undo goes
     away if you continue recording that track afterwards (the new points would be lost).
-- **Download trip…:** the map's ⋮ menu. Choose what to include; keep **Include the map** ticked to
+- **Publish tour…:** the map's ⋮ menu (called "Download trip…" up to `.24`). Choose what to include; keep **Include the map** ticked to
   carry the map's PDF and a picture of the part of the map around your trip.
   - The picture is what a web map can show under the track (it takes only a JPEG or PNG). It
     covers your places and tracks with a wide margin (your walk fills the middle quarter), at least
@@ -51,14 +51,15 @@ Written from the owner's field tests; if a screen has moved, fix it here.
     download and publish again with the second.
   - Left out, with a message, for a map on an older datum or if the PDF can't be drawn.
 - **Publish from the app:** sign in once under **Settings → ArcGIS → Sign in** (your browser opens; PathCast never
-  sees your password). Then in **Download trip…** tick **Publish to ArcGIS after downloading**, or use **Publish to
-  ArcGIS** in the "Trip saved" dialog. It makes a private draft story and a web map.
+  sees your password). Then **Publish tour…** has **Publish to ArcGIS** already ticked; tick **Also save a copy to
+  Downloads** if you want the file too. Untick publishing to only download it (then **Tour saved** offers publishing). It makes a private draft story and a web map.
   - From the build after `.24`: **Cancel**, in the progress dialog or its notification, stops further uploads. Anything
     already created is listed so you can delete it in your ArcGIS account. What gets sent: `docs/privacy-policy.md`.
   - From the build after `.23`: you can switch apps or lock the phone while it runs, and a notification says when it is
     done (allow notifications when asked).
-  - From the build after `.23`: **Smooth the track** (on by default) evens out GPS jitter in the web map's line; places
-    and the downloaded trip keep the GPS positions.
+  - **Tidy the track** (on by default; wander removal from the build after `.24`) evens out GPS jitter in the web map's line and takes
+    out the wander made while you stood still (15 m, 45 seconds); places and the downloaded file keep the GPS positions.
+  - A failed or cancelled publish offers **Save a copy**.
   - The StoryMaps builder needs a bigger screen than a phone, so on a phone the result offers **Share link…** and
     **Copy link**: finish the story on a computer, signed in with the same account.
   - With no places, the story's Map Tour is empty over your track and map picture; add places or geotagged photos in
