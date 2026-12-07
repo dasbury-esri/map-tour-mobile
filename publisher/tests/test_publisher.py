@@ -7,6 +7,7 @@ import email.parser
 import email.policy
 import json
 import math
+import os
 import sys
 import tempfile
 import threading
@@ -794,6 +795,47 @@ class PublishAgainstFakeServer(unittest.TestCase):
         img = [r for r in draft["resources"].values() if r["type"] == "image"][0]
         self.assertEqual(img["data"]["resourceId"].encode(), photo_up[2]["fileName"])
 
+
+
+class InAppPublishWrapper(unittest.TestCase):
+    """app/src/main/python/pathcast_publish.py, the layer the app calls (run here with plain Python, as the app's
+    Python is the same interpreter family; the app itself is not exercised)."""
+
+    def setUp(self):
+        wrapper_dir = str(Path(__file__).resolve().parents[2] / "app" / "src" / "main" / "python")
+        if wrapper_dir not in sys.path:
+            sys.path.insert(0, wrapper_dir)
+        import pathcast_publish
+        self.wrapper = pathcast_publish
+        FakeArcGIS.calls = []
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), FakeArcGIS)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.portal = f"http://127.0.0.1:{self.srv.server_address[1]}"
+
+    def tearDown(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+
+    def test_publishes_with_the_token_and_reports_the_items(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "t.gpx").write_text(GTM_GPX)
+            before = os.environ.get("ARCGIS_TOKEN")
+            result = json.loads(self.wrapper.publish(d / "t.gpx", d / "build", "T", self.portal))
+            self.assertEqual(os.environ.get("ARCGIS_TOKEN"), before, "the token must not stay in the environment")
+        self.assertEqual(result["rc"], 0)
+        self.assertTrue(result["published"]["complete"])
+        self.assertEqual([i["type"] for i in result["published"]["items"]], ["Web Map", "StoryMap"])
+        self.assertIsNone(result["error"])
+        self.assertIn("Created draft story", self.wrapper.progress())
+        self.assertNotIn("token", self.wrapper.progress().lower())
+        self.assertTrue(all(c[2].get("token") in ("T", b"T") for c in FakeArcGIS.calls if c[0] == "POST"))
+
+    def test_a_failure_comes_back_as_a_result_not_an_exception(self):
+        with tempfile.TemporaryDirectory() as d:
+            result = json.loads(self.wrapper.publish(Path(d) / "missing.trip.zip", Path(d) / "build", "T", self.portal))
+        self.assertNotEqual(result["rc"], 0)
+        self.assertIsNone(result["published"])
 
 
 class AltAndAttribution(unittest.TestCase):

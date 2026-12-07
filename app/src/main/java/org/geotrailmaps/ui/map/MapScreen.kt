@@ -1520,30 +1520,32 @@ private fun MapContent(
             termuxNote = if (granted) TermuxHandoff.publish(context, savedAs) else "PathCast isn't allowed to run commands in Termux. Allow it in the app's permissions."
             if (termuxNote == null) savedTrip = null
         }
+        val app = context.applicationContext as org.geotrailmaps.App
+        val signedIn = app.signIn.state.collectAsState().value is org.geotrailmaps.signin.SignIn.State.SignedIn
         AlertDialog(
             onDismissRequest = { savedTrip = null; termuxNote = null },
             title = { Text("Trip saved") },
             text = {
                 Column {
                     Text("Saved $savedAs to Downloads.")
-                    if (TermuxHandoff.installed(context)) Text("\"Publish in Termux\" runs the publisher on this phone and asks for your ArcGIS sign-in there.", Modifier.padding(top = 8.dp))
+                    Text(
+                        if (signedIn) "\"Publish to ArcGIS\" makes a draft story and a web map in your account. Keep PathCast open while it runs."
+                        else "To publish from PathCast, sign in first: Settings → ArcGIS → Sign in.",
+                        Modifier.padding(top = 8.dp),
+                    )
                     termuxNote?.let { Text(it, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error) }
-                }
-            },
-            confirmButton = {
-                if (TermuxHandoff.installed(context)) TextButton(onClick = {
-                    if (!TermuxHandoff.hasPermission(context)) termuxPermission.launch(TermuxHandoff.PERMISSION)
-                    else { termuxNote = TermuxHandoff.publish(context, savedAs); if (termuxNote == null) savedTrip = null }
-                }) { Text("Publish in Termux") }
-            },
-            dismissButton = {
-                Row {
+                    TextButton(enabled = signedIn, onClick = { app.inAppPublish.start(export.file); savedTrip = null; termuxNote = null }) { Text("Publish to ArcGIS") }
+                    if (TermuxHandoff.installed(context)) TextButton(onClick = {
+                        if (!TermuxHandoff.hasPermission(context)) termuxPermission.launch(TermuxHandoff.PERMISSION)
+                        else { termuxNote = TermuxHandoff.publish(context, savedAs); if (termuxNote == null) savedTrip = null }
+                    }) { Text("Publish in Termux instead") }
                     TextButton(onClick = { shareExport(context, export); savedTrip = null; termuxNote = null }) { Text("Share…") }
-                    TextButton(onClick = { savedTrip = null; termuxNote = null }) { Text("Close") }
                 }
             },
+            confirmButton = { TextButton(onClick = { savedTrip = null; termuxNote = null }) { Text("Close") } },
         )
     }
+    PublishProgressDialog((context.applicationContext as org.geotrailmaps.App).inAppPublish)
     // PathCast: the latest day's points and tracks, titled with its date; earlier days start unticked.
     if (exportingTrip) {
         val zone = remember { java.time.ZoneId.systemDefault() }

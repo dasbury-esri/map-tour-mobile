@@ -72,8 +72,10 @@ and RFC 7636 defines PKCE.
 ## Consequences
 
 - Accounts with enterprise or social sign-in can publish, if the authorize page offers their login. This is the
-  main thing to check on the first real sign-in and is **not verified**; it needs the owner's accounts (an
-  enterprise one in particular).
+  main thing to check on the first real sign-in. Seen 2026-12-07 on the owner's phone: the ArcGIS page in the browser tab
+  offers the ArcGIS login, \"Your ArcGIS organization's URL\", and GitHub, Facebook, Google and Apple; the owner signed in with
+  a built-in ArcGIS account and PathCast returned showing that username through `pathcast://auth`. A social or
+  organisation login was **not completed**, so whether the token it gives can publish is unverified.
 - The registered redirect must be a custom scheme. If ArcGIS refuses a custom scheme at registration, the fallback
   is an HTTPS redirect on a page the project controls, opened as an Android App Link, which costs a hosted file
   (`assetlinks.json`) and is not wanted unless needed.
