@@ -17,6 +17,7 @@ import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.hardware.TriggerEvent
 import android.hardware.TriggerEventListener
+import android.location.GnssStatus
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -150,6 +151,30 @@ class GpsService : Service(), LocationListener {
     /** The last check found nothing, so [checkAt] isn't worked out from the last usable Position. */
     private var checkFailed = false
 
+    /**
+     * Satellite reports from the last minute, for [RawPositions]. They come about once a second
+     * while GPS is in use and aren't batched like Positions are, so each Position is matched to
+     * the report nearest its time.
+     */
+    private var satellites = emptyList<Satellites>()
+    private val satelliteCallback = object : GnssStatus.Callback() {
+        override fun onSatelliteStatusChanged(status: GnssStatus) {
+            val now = SystemClock.elapsedRealtime()
+            satellites = satellites.filter { it.at > now - 60_000 } + satellites(status, now)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun listenToSatellites(on: Boolean) {
+        locationManager.unregisterGnssStatusCallback(satelliteCallback)
+        satellites = emptyList()
+        if (on) try {
+            locationManager.registerGnssStatusCallback(mainExecutor, satelliteCallback)
+        } catch (e: SecurityException) {
+            // Without permission, Positions don't come either: requestUpdates stops the service.
+        }
+    }
+
     private fun turnOn(scheduled: Boolean) {
         scheduledCheck = scheduled
         checkFailed = false
@@ -158,6 +183,7 @@ class GpsService : Service(), LocationListener {
         gpsOnAt = SystemClock.elapsedRealtime()
         checking = true
         LiveChecks.gpsTurnedOn()
+        listenToSatellites(true)
         requestUpdates(batched = false)
         setAlarm()
     }
@@ -182,6 +208,7 @@ class GpsService : Service(), LocationListener {
 
     private fun turnOff(until: Long) {
         locationManager.removeUpdates(this)
+        listenToSatellites(false)
         handler.removeCallbacks(flushFallback)
         TrackRecorder.flushPending.value = false
         gpsOn = false
@@ -239,7 +266,9 @@ class GpsService : Service(), LocationListener {
     override fun onLocationChanged(location: Location) = onLocationChanged(listOf(location))
 
     override fun onLocationChanged(locations: List<Location>) {
-        for (l in locations) TrackRecorder.onLocation(l, (application as App).settings.trackAccuracy.value.maxMeters)
+        val maxMeters = (application as App).settings.trackAccuracy.value.maxMeters
+        val receivedNs = SystemClock.elapsedRealtimeNanos()
+        for (l in locations) TrackRecorder.onLocation(l, maxMeters, satellites.near(l.elapsedRealtimeMillis), receivedNs)
         val positions = locations.map {
             CheckedPosition(LatLon(it.latitude, it.longitude), if (it.hasAccuracy()) it.accuracy.toDouble() else null, it.elapsedRealtimeMillis)
         }
@@ -279,6 +308,7 @@ class GpsService : Service(), LocationListener {
         handler.removeCallbacks(flushFallback)
         TrackRecorder.flushPending.value = false
         locationManager.removeUpdates(this)
+        locationManager.unregisterGnssStatusCallback(satelliteCallback)
         LiveChecks.gpsTurnedOff()
         sensors.cancelTriggerSensor(motionListener, motionSensor)
         alarms.cancel(alarmIntent)

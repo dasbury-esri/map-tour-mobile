@@ -409,15 +409,17 @@ object TrackRecorder {
 
     /**
      * [maxAccuracyM] is the Settings choice ([org.geotrailmaps.data.TrackAccuracy]): less accurate
-     * Positions are skipped, null keeps all. Skipped or not, each goes in [RawPositions].
+     * Positions are skipped, null keeps all. Skipped or not, each goes in [RawPositions], with
+     * [satellites] if there was a report from about the same time, and [receivedNs], when it
+     * arrived ([SystemClock.elapsedRealtimeNanos]).
      */
-    internal fun onLocation(location: Location, maxAccuracyM: Float?) {
+    internal fun onLocation(location: Location, maxAccuracyM: Float?, satellites: Satellites?, receivedNs: Long) {
         val s = _state.value
         if (s.status != Status.RECORDING) return
         // Held in a batch since before recording (a Live Route keeps GPS on while it's paused).
         if (location.elapsedRealtimeMillis < recordingSince) return
         val kept = addPoint(s, location, maxAccuracyM)
-        s.trackId?.let { RawPositions.append(it, location, kept) }
+        s.trackId?.let { RawPositions.append(it, location, kept, satellites, receivedNs) }
     }
 
     /** Adds [location] to the track if it's accurate enough and far enough from the last point; what became of it, as [RawPositions] notes it. */
