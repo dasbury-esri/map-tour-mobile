@@ -24,6 +24,7 @@ import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .cone import cone_layer, cones
 from .exif import read_photo_info
 from .geom import collapse_stops, smooth_line
 from .mapimage import MapImage, media_layer, resource_name
@@ -197,7 +198,12 @@ def build_story(trip: Trip, *, title: str | None = None, byline: str = "",
     if map_image is not None and webmap_item_id:
         warnings.append("the map image is not used: an existing web map was given as the basemap")
         map_image = None
-    if not basemap_item and include_track_webmap and (trip.lines or map_image is not None):
+    found = cones(places, trip.declination)
+    if found and (webmap_item_id or not include_track_webmap):
+        warnings.append("the photo directions are not drawn: they go in the web map that publishing creates")
+    elif trip.declination is None and any(c["magnetic"] for c in found):
+        warnings.append("photo directions are from magnetic north and could not be corrected to true north")
+    if not basemap_item and include_track_webmap and (trip.lines or map_image is not None or found):
         webmap = build_track_webmap(trip, title=f"{title} — track", smooth_m=smooth_m, remove_stops=remove_stops,
                                     min_scale=place_scale, map_image=map_image)
         if map_image is not None:
@@ -295,6 +301,7 @@ def build_track_webmap(trip: Trip, *, title: str, smooth_m: float = 0, remove_st
                                    for i in range(len(ln.segments))],
                          "spatialReference": {"wkid": 102100, "latestWkid": 3857}},
             "attributes": {"OBJECTID": oid, "name": ln.name}})
+    found = cones(trip.places, trip.declination)
     xmin, ymin, xmax, ymax = trip_extent(trip) if (trip.lines or trip.places) else (0, 0, 0, 0)
     sr = {"wkid": 102100, "latestWkid": 3857}
     # Shape follows feature collections saved by Map Viewer (2026.3, web map 2.38):
@@ -318,7 +325,7 @@ def build_track_webmap(trip: Trip, *, title: str, smooth_m: float = 0, remove_st
         "data": {
             # The first layer is the bottom one: the field map under the track.
             "operationalLayers": ([media_layer(map_image, resource_name(map_image), "Field map")]
-                                  if map_image is not None else []) + [
+                                  if map_image is not None else []) + ([cone_layer(found)] if found else []) + [
                 {"id": "track", "title": "Track", "layerType": "ArcGISFeatureLayer",
                  "visibility": True, "opacity": 1, "featureCollection": {"layers": [layer]}}],
             "baseMap": {"title": "Topographic", "baseMapLayers": [{

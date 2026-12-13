@@ -52,6 +52,8 @@ class Trip:
     title: str
     places: list[Place]
     lines: list[TrackLine]
+    # Degrees east of true north that magnetic north lay where the trip was; None if not known.
+    declination: float | None = None
 
 
 @dataclass
