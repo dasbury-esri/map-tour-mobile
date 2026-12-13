@@ -7,7 +7,7 @@ confidential: false
 state: active
 health: green
 priority: 0
-next_action: "Owner: build and try the USGS branch; report the five untried items; open the dark-theme pull request; say where the view cone was seen."
+next_action: "Owner: build test/next, take one Open Camera photo with compass direction, publish and look for the cone."
 updated: 2026-12-07
 extra:
   agents: [copilot-enterprise, claude]
