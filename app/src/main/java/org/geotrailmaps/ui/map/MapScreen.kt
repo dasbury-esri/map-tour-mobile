@@ -915,7 +915,7 @@ private fun MapContent(
                 .fillMaxSize()
                 .semantics {
                     onClick(label = if (chromeHidden) "Show controls" else "Hide controls") { chromeHidden = !chromeHidden; true }
-                    if (canPress) onLongClick(label = "Mark the centre of the map") { press(geo!!.toLatLon(viewport.center)); true }
+                    if (canPress) onLongClick(label = "Mark the center of the map") { press(geo!!.toLatLon(viewport.center)); true }
                 },
             doubleTapZoom = !tapping && !addingTrails,
             onUserMove = {
@@ -989,7 +989,7 @@ private fun MapContent(
                 val shown = session.shownFeatures
                 val mid = viewport.toScreen(viewport.center)
                 val metersPerDp = Geodesy.distance(proj.toLatLon(mid), proj.toLatLon(mid + Offset(100f, 0f))) / 100 * this.density
-                drawShapes(shown, selectedId, session.geometry!!, viewport, quietLineWidthDp(metersPerDp), trackWidth.dp)
+                drawShapes(shown, selectedId, session.geometry!!, viewport, quietLineWidthDp(metersPerDp), trackWidth.toFloat())
                 if (addingTrails) {
                     if (trailMode == TrailMode.PICK) mapLines?.let { drawPickableLines(it, usedLines, draft.picked.toSet(), viewport) }
                     drawTrails(session.trailFeatures, session.geometry, viewport)
@@ -2245,11 +2245,11 @@ private fun MapInfoDialog(entry: MapEntry, me: LatLon?, format: CoordinateFormat
             add("Georeferenced" to "No")
         } else {
             if (!entry.offMap) add("Coordinate system" to (geo.crsName ?: "Unknown"))
-            if (geo.oldDatum) add("Accuracy" to "This datum's shift from GPS (WGS84) isn't applied, so positions may be off by tens to hundreds of metres.")
-            add((if (entry.offMap) "Centre" else "Map centre") to Formats.coordinate(geo.center, format))
+            if (geo.oldDatum) add("Accuracy" to "This datum's shift from GPS (WGS84) isn't applied, so positions may be off by tens to hundreds of meters.")
+            add((if (entry.offMap) "Center" else "Map center") to Formats.coordinate(geo.center, format))
             if (me != null) {
                 val d = if (entry.offMap) Geodesy.distance(me, geo.center) else geo.distanceFromMap(me)
-                add("You are" to if (entry.offMap) "${Formats.distance(d, units)} from its centre" else if (d == 0.0) "On this map" else "${Formats.distance(d, units)} away")
+                add("You are" to if (entry.offMap) "${Formats.distance(d, units)} from its center" else if (d == 0.0) "On this map" else "${Formats.distance(d, units)} away")
             }
         }
     }

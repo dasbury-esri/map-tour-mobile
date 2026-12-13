@@ -270,7 +270,7 @@ class MapLibrary(private val context: Context) {
     /** What a successful import doesn't show: pages left out, or a datum whose shift isn't applied. */
     private fun importNotes(e: MapEntry): String? = listOfNotNull(
         if (e.pageCount > 1) "\"${e.name}\" has ${e.pageCount} pages; only the first is shown." else null,
-        if (e.geo?.oldDatum == true) "\"${e.name}\" uses an older datum (${e.geo.crsName}). Positions on it may be off by tens to hundreds of metres." else null,
+        if (e.geo?.oldDatum == true) "\"${e.name}\" uses an older datum (${e.geo.crsName}). Positions on it may be off by tens to hundreds of meters." else null,
     ).joinToString(" ").ifEmpty { null }
 
     /** Writes the map's PDF, exactly as it was imported, to [uri]; false if that failed. */

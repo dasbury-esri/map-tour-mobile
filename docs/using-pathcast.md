@@ -39,7 +39,8 @@ Written from the owner's field tests; if a screen has moved, fix it here.
     again still undoes to the original. Downloads and the published trip use only the kept part. Undo goes
     away if you continue recording that track afterwards (the new points would be lost).
 - **Tracks are easier to see** (from the build after `.25`): drawn 90% solid unless you set the
-  opacity yourself, at the width chosen under **Settings → Track line width** (Narrow, Medium (the default) or Wide). A
+  opacity yourself, at the width chosen under **Settings → Track line width**: Narrow (4 dp), Medium (6), Wide (9, the default) or any
+  width from 2 to 14 on the slider. A
   selected line always shows solid, with a halo; its opacity applies once it is no longer selected.
 - **Publish tour…:** the map's ⋮ menu (called "Download trip…" up to `.24`). Choose what to include; keep **Include the map** ticked to
   carry the map's PDF and a picture of the part of the map around your trip.

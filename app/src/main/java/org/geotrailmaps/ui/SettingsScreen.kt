@@ -58,6 +58,17 @@ import org.geotrailmaps.render.BasemapSource
 import org.geotrailmaps.render.CustomBasemap
 import org.geotrailmaps.render.Tile
 import java.util.UUID
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -130,10 +141,11 @@ fun SettingsScreen(settings: Settings, onBack: () -> Unit) {
             // PathCast: the width of recorded tracks on the map.
             SectionTitle("Track line width")
             Column(Modifier.selectableGroup()) {
-                for (w in TrackWidth.entries) {
-                    Choice(w.label, null, selected = w == trackWidth) { settings.setTrackWidth(w) }
+                for ((name, dp) in TrackWidth.PRESETS) {
+                    Choice("$name ($dp dp)", null, selected = dp == trackWidth, trailing = { LineSample(dp) }) { settings.setTrackWidth(dp) }
                 }
             }
+            AnyTrackWidth(trackWidth, settings::setTrackWidth)
             SectionTitle("Background map for new maps")
             Column(Modifier.selectableGroup()) {
                 Choice("None", "New maps show no background", selected = defaultBasemap == null) { settings.setDefaultBasemap(null) }
@@ -236,6 +248,33 @@ private fun ArcGisSignInRow() {
             credit = it
             org.geotrailmaps.data.PhotoStore.setCreditsProfileName(context, it)
         }),
+    )
+}
+
+/** PathCast: a stroke of a track line at its real width. */
+@Composable
+private fun LineSample(dp: Int) =
+    Box(Modifier.size(width = 48.dp, height = dp.dp).background(MaterialTheme.colorScheme.onSurface, CircleShape))
+
+/** PathCast: any track width, from a slider; a preset above shows as chosen when it matches. */
+@Composable
+private fun AnyTrackWidth(width: Int, onChange: (Int) -> Unit) {
+    var sliding by remember(width) { mutableFloatStateOf(width.toFloat()) }
+    val shown = sliding.roundToInt()
+    ListItem(
+        headlineContent = { Text("Or pick a width: $shown dp") },
+        supportingContent = {
+            Slider(
+                value = sliding,
+                onValueChange = { sliding = it },
+                onValueChangeFinished = { onChange(sliding.roundToInt()) },
+                valueRange = TrackWidth.MIN.toFloat()..TrackWidth.MAX.toFloat(),
+                steps = TrackWidth.MAX - TrackWidth.MIN - 1,
+                colors = SliderDefaults.colors(activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
+                modifier = Modifier.semantics { contentDescription = "Track line width" },
+            )
+        },
+        trailingContent = { LineSample(shown) },
     )
 }
 

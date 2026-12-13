@@ -935,7 +935,7 @@ fun FeatureListSheet(
                             )
                             basemap.creditUrl?.let { url ->
                                 IconButton(onClick = { uriHandler.openUri(url) }) {
-                                    Icon(Icons.AutoMirrored.Filled.OpenInNew, "${basemap.label} credits and licence")
+                                    Icon(Icons.AutoMirrored.Filled.OpenInNew, "${basemap.label} credits and license")
                                 }
                             }
                         }

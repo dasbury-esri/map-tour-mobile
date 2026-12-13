@@ -157,18 +157,28 @@ class Settings(context: Context) {
         _trackAccuracy.value = value
     }
 
-    // PathCast: how wide recorded tracks are drawn on the map.
-    private val _trackWidth = MutableStateFlow(enumOrDefault(prefs.getString("trackWidth", null), TrackWidth.MEDIUM))
-    val trackWidth: StateFlow<TrackWidth> = _trackWidth
+    // PathCast: how wide recorded tracks are drawn on the map, in dp. Build .26 stored a preset's name instead.
+    private val _trackWidth = MutableStateFlow(
+        prefs.getInt(
+            "trackWidthDp",
+            when (prefs.getString("trackWidth", null)) { "NARROW" -> 4; "MEDIUM" -> 6; else -> TrackWidth.DEFAULT },
+        ).coerceIn(TrackWidth.MIN, TrackWidth.MAX),
+    )
+    val trackWidth: StateFlow<Int> = _trackWidth
 
-    fun setTrackWidth(value: TrackWidth) {
-        prefs.edit { putString("trackWidth", value.name) }
-        _trackWidth.value = value
+    fun setTrackWidth(dp: Int) {
+        prefs.edit { putInt("trackWidthDp", dp) }
+        _trackWidth.value = dp
     }
 
     private inline fun <reified T : Enum<T>> enumOrDefault(name: String?, default: T): T =
         enumValues<T>().firstOrNull { it.name == name } ?: default
 }
 
-/** PathCast: the width of a recorded track's line on the map, in dp. */
-enum class TrackWidth(val label: String, val dp: Float) { NARROW("Narrow", 4f), MEDIUM("Medium", 6f), WIDE("Wide", 9f) }
+/** PathCast: the widths offered for a recorded track's line, in dp. */
+object TrackWidth {
+    const val MIN = 2
+    const val MAX = 14
+    const val DEFAULT = 9
+    val PRESETS = listOf("Narrow" to 4, "Medium" to 6, "Wide" to DEFAULT)
+}

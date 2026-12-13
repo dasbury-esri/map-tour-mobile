@@ -37,6 +37,7 @@ walk, Download trip…, publish, check the story; and the screen-sharing setup.
 | 16 | **Pre-trip web map from a GeoPDF** (`pretrip` in the original plan) | A map chosen before the walk becomes the tour's basemap; today only an existing web map id can be passed (`--webmap`). | 1–2 days |
 | 17 | ~~Credit camera photos with the ArcGIS profile name~~ **written 2026-12-07, not yet compiled or seen** | "Photo: First Last", falling back to the username, only for photos taken with the phone's camera from PathCast; gallery photos may belong to someone else. Never replace a typed credit. Note: today the app pre-fills the **last typed credit** on new photos, gallery ones included. It puts a real name into stories that may be made public, so it needs a setting and a line in the privacy policy. Decide: filled at capture (needs the name saved at sign-in) or at publish (needs the bundle to mark camera photos). | 0.5–1 day |
 | 18 | **Remove photo metadata when publishing** (offered, not requested) | Photos are uploaded as they are, metadata included (checked in an offline build). One checked in a public story carried none, for a reason not known; so did the three photo files in a tour of 2026-12-12. | 0.5 day |
+| 19 | **A line width per track or trail** (owner, 2026-12-13: "maybe both?") | The global setting covers one tour's track. Per line needs a new field on `Feature`, its JSON and the trip bundle, an editor control, and a choice about the web map. | 0.5 to 1 day |
 
 ## Decisions, not code
 

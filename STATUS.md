@@ -7,7 +7,7 @@ confidential: false
 state: active
 health: green
 priority: 0
-next_action: "Owner: install build .26 and check the track width setting and that the opacity slider keeps its value; check a social sign-in; delete the test stories."
+next_action: "Owner: build main and check the track width slider; check a social sign-in; delete the test stories."
 updated: 2026-12-07
 extra:
   agents: [copilot-enterprise, claude]
