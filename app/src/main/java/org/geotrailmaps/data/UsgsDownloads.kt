@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.geotrailmaps.geo.LatLon
-import org.geotrailmaps.render.BasemapTiles
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -28,6 +27,10 @@ import java.net.URL
  * running is imported the next time [watch] is called.
  */
 class UsgsDownloads(private val context: Context, private val library: MapLibrary) {
+    private companion object {
+        const val USER_AGENT = "PathCast (Android field map app)"
+    }
+
     private val manager = context.getSystemService(DownloadManager::class.java)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var watcher: Job? = null
@@ -42,7 +45,7 @@ class UsgsDownloads(private val context: Context, private val library: MapLibrar
         try {
             conn.connectTimeout = 15_000
             conn.readTimeout = 45_000
-            conn.setRequestProperty("User-Agent", BasemapTiles.USER_AGENT)
+            conn.setRequestProperty("User-Agent", USER_AGENT)
             check(conn.responseCode == 200) { "USGS answered ${conn.responseCode}" }
             val items = JSONObject(conn.inputStream.bufferedReader().use { it.readText() }).getJSONArray("items")
             UsgsTopo.pick(List(items.length()) { plain(items.getJSONObject(it)) }, at)
@@ -68,7 +71,7 @@ class UsgsDownloads(private val context: Context, private val library: MapLibrar
             manager.enqueue(
                 DownloadManager.Request(Uri.parse(quad.url))
                     .setTitle(quad.mapName)
-                    .addRequestHeader("User-Agent", BasemapTiles.USER_AGENT)
+                    .addRequestHeader("User-Agent", USER_AGENT)
                     .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
                     .setDestinationInExternalFilesDir(context, "usgs", "${quad.mapName}.pdf"),
             )

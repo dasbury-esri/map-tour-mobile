@@ -221,7 +221,7 @@ fun MapListScreen(
                     start = padding.calculateStartPadding(layoutDirection),
                     top = padding.calculateTopPadding(),
                     end = padding.calculateEndPadding(layoutDirection),
-                    bottom = padding.calculateBottomPadding() + 88.dp,
+                    bottom = padding.calculateBottomPadding() + 156.dp, // PathCast: two buttons
                 ),
             ) {
                 // Maps outside folders first, then one collapsible group per folder.
