@@ -1,6 +1,8 @@
 # Offer to Geo Trail Maps: dark window theme
 
-- Branch: `offer/dark-theme` (cut from `upstream/main`, one new file).
+- Branch: `offer/dark-theme`, one new file. Cut from the last upstream commit this fork has merged, not from
+  `upstream/main`: the upstream email check refuses to push a later upstream commit (GitHub's web-merge address).
+  It merges into `upstream/main` without conflict.
 - Open it, when the owner chooses to, from
   <https://github.com/dnkextra/geo-trail-maps/compare/main...dasbury-esri:map-tour-mobile:offer/dark-theme>
 - Status: prepared 2026-12-13, not sent.
