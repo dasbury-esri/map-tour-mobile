@@ -41,6 +41,7 @@
         }
       }
     },
+    "magneticDeclination": {"type": "number", "minimum": -180, "maximum": 180, "description": "Degrees east of true north that magnetic north lay at the trip, for directions recorded against magnetic north."},
     "webmap_item_id": {"type": "string", "pattern": "^[0-9a-f]{32}$"}
   },
   "$defs": {
