@@ -11,6 +11,10 @@ class LineOpacityTest {
     fun unsetIsHalf() = assertEquals(0.5f, line(null).lineOpacity, 0f)
 
     @Test
+    fun unsetTrackIsNearlySolid() =
+        assertEquals(Feature.TRACK_OPACITY, line(null).copy(track = TrackData(listOf(1L, 2L), listOf(null, null))).lineOpacity, 0f)
+
+    @Test
     fun setIsKept() = assertEquals(0.8f, line(0.8f).lineOpacity, 0f)
 
     @Test

@@ -43,7 +43,7 @@ data class Feature(
     val untrimmed: Untrimmed? = null,
 ) {
     /** [opacity], or the default. */
-    val lineOpacity: Float get() = opacity?.coerceIn(MIN_OPACITY, 1f) ?: DEFAULT_OPACITY
+    val lineOpacity: Float get() = opacity?.coerceIn(MIN_OPACITY, 1f) ?: if (isTrack) TRACK_OPACITY else DEFAULT_OPACITY
 
     /** The points split where a track was paused or continued from elsewhere; one list for anything else. */
     val segments: List<List<LatLon>>
@@ -73,6 +73,8 @@ data class Feature(
     companion object {
         /** Lines are half see-through unless set otherwise, so the map under them stays readable. */
         const val DEFAULT_OPACITY = 0.5f
+        /** PathCast: tracks are what the app is for, so they are nearly solid unless set otherwise. */
+        const val TRACK_OPACITY = 0.9f
         /** Fainter than this, a line is hard to find again to make it more solid: hide it instead. */
         const val MIN_OPACITY = 0.1f
     }

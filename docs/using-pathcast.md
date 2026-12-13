@@ -38,6 +38,8 @@ Written from the owner's field tests; if a screen has moved, fix it here.
     trim (+N points)**: the cut parts come back, with their times, the moving time and the climb. Trimming
     again still undoes to the original. Downloads and the published trip use only the kept part. Undo goes
     away if you continue recording that track afterwards (the new points would be lost).
+- **Tracks are easier to see** (from the build after `.25`): drawn wider than other lines and 90% solid unless you set
+  the opacity yourself. A selected line is still bolder, with a halo.
 - **Publish tour…:** the map's ⋮ menu (called "Download trip…" up to `.24`). Choose what to include; keep **Include the map** ticked to
   carry the map's PDF and a picture of the part of the map around your trip.
   - The picture is what a web map can show under the track (it takes only a JPEG or PNG). It

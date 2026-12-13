@@ -7,7 +7,7 @@ confidential: false
 state: active
 health: green
 priority: 0
-next_action: "Owner: install build .25 and try Publish tour, cancel and the photo credit; check a social sign-in; delete the test stories. Then: AI alt text, open exporters."
+next_action: "Owner: check whether the track style loss is only the selection highlight; build main for wider tracks; check a social sign-in; delete the test stories."
 updated: 2026-12-07
 extra:
   agents: [copilot-enterprise, claude]
@@ -31,7 +31,7 @@ publishes the trip as a private draft ArcGIS StoryMaps Map Tour with a web map, 
 owner's phone with build `.21` (four places with photos and a map picture, under 10 seconds; the story opened in the
 builder on a computer). The app signs in with OAuth PKCE (ADR-004, proposed) and runs the project's Python publisher
 through Chaquopy. The same publisher also runs from a computer or Termux. `main` carries the in-app publish since the
-merge `7e8169a`; build `.23` of `main` (commit `fb211d8`, pre-release) compiled and passed its tests on 2026-12-07 and published from the phone (owner, 2026-12-07). Build `.24` (smoothing, background publishing) was tried on the phone: background publishing works. Build `.25` (green 2026-12-07, not yet tried) adds cancel, PathCast's privacy policy, "Publish tour…", standing-still wander removal and the ArcGIS-name photo credit. Not yet done: an
+merge `7e8169a`; build `.23` of `main` (commit `fb211d8`, pre-release) compiled and passed its tests on 2026-12-07 and published from the phone (owner, 2026-12-07). Build `.24` (smoothing, background publishing) was tried on the phone: background publishing works. Build `.25` (green 2026-12-07; publishing a tour and the photo credit seen on the phone 2026-12-12, cancel not reported) adds cancel, PathCast's privacy policy, "Publish tour…", standing-still wander removal and the ArcGIS-name photo credit. Not yet done: an
 organisation or social sign-in completed, a long publish with the app in the background, a privacy policy that
 mentions sign-in and uploads, AI alt text, open exporters. Open owner decisions: the permanent app name, package and
 icon; whether the repo moves out of `dasbury-esri`; older logs that name personal machines. The ranked list is

@@ -84,31 +84,37 @@ internal fun quietLineWidthDp(metersPerDp: Double): Float {
  * edge in the opposite tone to the line, and faded to their [Feature.lineOpacity]. Lines with the
  * same opacity are faded together as one layer, so tracks that overlap or double back stay one
  * light tint instead of building up. Only [selectedId] is bold (and solid).
+ * PathCast: tracks are always drawn at the selected line's width (without its halo), and start out nearly solid.
  */
 fun DrawScope.drawShapes(features: List<Feature>, selectedId: String?, geometry: FeatureGeometry, viewport: MapViewport, lineWidthDp: Float) {
     val bounds = viewport.visibleViewBounds()
     // By opacity, in the order first met, so the draw order stays close to the features' order.
     val quiet = LinkedHashMap<Float, ArrayList<Pair<Path, Color>>>()
     var selected: Pair<Path, Color>? = null
+    val tracks = HashSet<Path>() // PathCast: tracks keep the full line width at every zoom
     for (f in features) {
         if (f.type == FeatureType.POINT) continue
         val color = Color(f.color)
         val path = screenPath(geometry.shape(f), viewport, bounds, close = f.type == FeatureType.AREA) ?: continue
         if (f.type == FeatureType.AREA) drawPath(path, color.copy(alpha = MapStyle.areaFillAlpha))
+        if (f.isTrack) tracks += path
         if (f.id == selectedId) selected = path to color else quiet.getOrPut(f.lineOpacity) { ArrayList() } += path to color
     }
     if (quiet.isNotEmpty()) {
         val width = lineWidthDp * density
         val edge = Stroke(width + MapStyle.quietEdge.toPx() * 2, cap = StrokeCap.Round, join = StrokeJoin.Round)
         val line = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val trackWidth = MapStyle.lineWidth.toPx()
+        val trackEdge = Stroke(trackWidth + MapStyle.quietEdge.toPx() * 2, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val trackLine = Stroke(trackWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
         for ((opacity, group) in quiet) {
             drawContext.canvas.saveLayer(bounds, Paint().apply { alpha = opacity })
             // Every edge before any line, so one line's edge never cuts across another line. Edges
             // are faded as their own layer, so where they overlap they don't build up either.
             drawContext.canvas.saveLayer(bounds, Paint().apply { alpha = MapStyle.quietEdgeAlpha })
-            for ((path, color) in group) drawPath(path, edgeFor(color), style = edge)
+            for ((path, color) in group) drawPath(path, edgeFor(color), style = if (path in tracks) trackEdge else edge)
             drawContext.canvas.restore()
-            for ((path, color) in group) drawPath(path, color, style = line)
+            for ((path, color) in group) drawPath(path, color, style = if (path in tracks) trackLine else line)
             drawContext.canvas.restore()
         }
     }
