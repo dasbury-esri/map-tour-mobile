@@ -7,7 +7,7 @@ confidential: false
 state: active
 health: green
 priority: 0
-next_action: "Owner: rank backlog 14 (map store), 20 (several PDFs per map) and 2 (AI alt text); check a social sign-in; delete the test stories."
+next_action: "Owner: build and try the USGS branch; report the five untried items; open the dark-theme pull request; say where the view cone was seen."
 updated: 2026-12-07
 extra:
   agents: [copilot-enterprise, claude]
