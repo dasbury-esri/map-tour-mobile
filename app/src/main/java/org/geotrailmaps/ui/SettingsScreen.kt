@@ -193,6 +193,26 @@ fun SettingsScreen(settings: Settings, onBack: () -> Unit) {
                 trailingContent = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null) },
                 modifier = Modifier.clickable { uriHandler.openUri(PRIVACY_POLICY_URL) },
             )
+            // PathCast: which camera "Take photo" opens; shown only when there is a choice.
+            val context = androidx.compose.ui.platform.LocalContext.current
+            if (hasOpenCamera(context)) {
+                var openCamera by rememberSaveable { androidx.compose.runtime.mutableStateOf(org.geotrailmaps.data.PhotoStore.usesOpenCamera(context)) }
+                SectionTitle("Camera")
+                ListItem(
+                    headlineContent = { Text("Take photos with Open Camera") },
+                    supportingContent = {
+                        Text(
+                            "It can record the direction you were facing. Whatever location and direction it saves " +
+                                "in a photo goes with the photo when you publish or share it.",
+                        )
+                    },
+                    trailingContent = { Switch(checked = openCamera, onCheckedChange = null) },
+                    modifier = Modifier.toggleable(openCamera, role = Role.Switch, onValueChange = {
+                        openCamera = it
+                        org.geotrailmaps.data.PhotoStore.setUsesOpenCamera(context, it)
+                    }),
+                )
+            }
             // PathCast: the ArcGIS sign-in that publishing from the app will use (ADR-004).
             SectionTitle("ArcGIS")
             ArcGisSignInRow()
