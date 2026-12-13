@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- PathCast: say that the app is dark in dark mode. With only the light window theme, the phone's expanded dark
+         theme took it for a light app and inverted the lightness of what it draws (yellow showed as dark brown). -->
+    <style name="Theme.GeoTrailMaps" parent="android:Theme.Material.NoActionBar">
+        <item name="android:isLightTheme">false</item>
+    </style>
+</resources>

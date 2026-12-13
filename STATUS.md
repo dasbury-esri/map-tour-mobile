@@ -7,7 +7,7 @@ confidential: false
 state: active
 health: green
 priority: 0
-next_action: "Owner: screenshot a selected track (no yellow seen in .28); check a social sign-in; delete the test stories."
+next_action: "Owner: build main and check colors on the map screen in dark mode; check a social sign-in; delete the test stories."
 updated: 2026-12-07
 extra:
   agents: [copilot-enterprise, claude]

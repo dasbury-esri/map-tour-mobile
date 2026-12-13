@@ -42,6 +42,8 @@ Written from the owner's field tests; if a screen has moved, fix it here.
   opacity yourself, at the width chosen under **Settings → Track line width**: Narrow (4 dp), Medium (6), Wide (9, the default) or any
   width from 2 to 14 on the slider. A
   selected line always shows solid, with a halo; its opacity applies once it is no longer selected.
+- **True colors in dark mode** (from the build after `.28`): with the phone's expanded dark theme on, earlier builds
+  showed the map screen with light and dark swapped (a yellow line looked dark brown).
 - **Publish tour…:** the map's ⋮ menu (called "Download trip…" up to `.24`). Choose what to include; keep **Include the map** ticked to
   carry the map's PDF and a picture of the part of the map around your trip.
   - The picture is what a web map can show under the track (it takes only a JPEG or PNG). It
