@@ -121,9 +121,13 @@ fun DrawScope.drawShapes(features: List<Feature>, selectedId: String?, geometry:
     selected?.let { (path, color) ->
         // PathCast: a selected track is never narrower than it is drawn otherwise.
         val bold = if (path in tracks) maxOf(MapStyle.lineWidth.toPx(), trackWidthDp * density) else MapStyle.lineWidth.toPx()
-        drawPath(path, MapStyle.selectionHalo, style = Stroke(bold * 2.5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        // PathCast: 4 dp of yellow shows each side, as round a selected pin, with a dark rim so it reads on pale maps.
+        val casing = bold + 3f * density
+        val halo = casing + 8f * density
+        drawPath(path, Color.Black.copy(alpha = 0.35f), style = Stroke(halo + 2f * density, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(path, MapStyle.selectionHalo, style = Stroke(halo, cap = StrokeCap.Round, join = StrokeJoin.Round))
         // A contrasting casing keeps the line readable on any map colour.
-        drawPath(path, casingFor(color), style = Stroke(bold * 1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(path, casingFor(color), style = Stroke(casing, cap = StrokeCap.Round, join = StrokeJoin.Round))
         drawPath(path, color, style = Stroke(bold, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
