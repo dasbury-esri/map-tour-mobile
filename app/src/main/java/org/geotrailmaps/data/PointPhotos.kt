@@ -132,4 +132,9 @@ object PhotoStore {
     fun creditsProfileName(context: Context): Boolean = prefs(context).getBoolean("creditProfileName", true)
 
     fun setCreditsProfileName(context: Context, on: Boolean) = prefs(context).edit().putBoolean("creditProfileName", on).apply()
+
+    /** Whether "Take photo" opens Open Camera rather than the phone's camera (Settings → Camera). */
+    fun usesOpenCamera(context: Context): Boolean = prefs(context).getBoolean("openCamera", false)
+
+    fun setUsesOpenCamera(context: Context, on: Boolean) = prefs(context).edit().putBoolean("openCamera", on).apply()
 }
