@@ -7,7 +7,7 @@ confidential: false
 state: active
 health: green
 priority: 0
-next_action: "Owner: build main and check the track width slider; check a social sign-in; delete the test stories."
+next_action: "Owner: try the width settings in .27; build main for the clearer selection halo; check a social sign-in; delete the test stories."
 updated: 2026-12-07
 extra:
   agents: [copilot-enterprise, claude]
