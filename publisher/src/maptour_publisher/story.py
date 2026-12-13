@@ -198,7 +198,7 @@ def build_story(trip: Trip, *, title: str | None = None, byline: str = "",
     if map_image is not None and webmap_item_id:
         warnings.append("the map image is not used: an existing web map was given as the basemap")
         map_image = None
-    found = cones(places, trip.declination)
+    found = cones(places, trip.declination, place_scale)
     if found and (webmap_item_id or not include_track_webmap):
         warnings.append("the photo directions are not drawn: they go in the web map that publishing creates")
     elif trip.declination is None and any(c["magnetic"] for c in found):
@@ -301,7 +301,7 @@ def build_track_webmap(trip: Trip, *, title: str, smooth_m: float = 0, remove_st
                                    for i in range(len(ln.segments))],
                          "spatialReference": {"wkid": 102100, "latestWkid": 3857}},
             "attributes": {"OBJECTID": oid, "name": ln.name}})
-    found = cones(trip.places, trip.declination)
+    found = cones(trip.places, trip.declination, min_scale)
     xmin, ymin, xmax, ymax = trip_extent(trip) if (trip.lines or trip.places) else (0, 0, 0, 0)
     sr = {"wkid": 102100, "latestWkid": 3857}
     # Shape follows feature collections saved by Map Viewer (2026.3, web map 2.38):

@@ -1,6 +1,16 @@
 # Design note: photo direction and a view cone in the tour
 
-Draft, 2026-12-13. Nothing here is built.
+Updated 2026-12-13. Owner: "we need to build the visibility cone, possibly using code from ArcGIS Oriented Imagery".
+Built on `feature/view-cone`: way A (EXIF, from Open Camera) and the cone polygons. Not tried on a phone or in a story.
+
+**Oriented Imagery.** The cone uses its names and conventions (CameraHeading, HorizontalFieldOfView, NearDistance,
+FarDistance; degrees clockwise from north), from the
+[web map specification](https://developers.arcgis.com/web-map-specification/objects/orientedImageryProperties/). No
+code is taken: [Esri/oriented-imagery](https://github.com/Esri/oriented-imagery) (Apache 2.0) is for Oriented Imagery
+Classic web widgets, and the one widget file looked at had no footprint geometry. A real oriented imagery layer is
+created in ArcGIS Pro and viewed with the oriented imagery viewer
+([overview](https://doc.esri.com/en/arcgis-pro/latest/help/data/imagery/oriented-imagery-overview.html)); the pages
+read do not mention StoryMaps.
 
 ## Aim
 
@@ -32,7 +42,8 @@ Suggested: C first, and A when the photo has it. D only if C proves tiresome.
 
 - `trip.geojson`: optional `heading` on a point, degrees clockwise from true north. An added field, so the v1 schema
   allows it.
-- The publisher draws one polygon per heading into the web map: 60 degrees wide and 30 m long to start, both settable.
+- The publisher draws one polygon per heading into the web map: as wide as the lens (60 degrees if unknown) and 50
+  pixels long at the zoom a place opens at (about 100 m at 1:10,000), so it shows past the place's marker.
 
 ## To settle first
 
