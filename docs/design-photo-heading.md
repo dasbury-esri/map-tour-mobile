@@ -1,6 +1,16 @@
 # Design note: photo direction and a view cone in the tour
 
-Draft, 2026-12-13. Nothing here is built.
+Updated 2026-12-13. Owner: "we need to build the visibility cone, possibly using code from ArcGIS Oriented Imagery".
+Built on `feature/view-cone`: way A (EXIF, from Open Camera) and the cone polygons. Not tried on a phone or in a story.
+
+**Oriented Imagery.** The cone uses its names and conventions (CameraHeading, HorizontalFieldOfView, NearDistance,
+FarDistance; degrees clockwise from north), from the
+[web map specification](https://developers.arcgis.com/web-map-specification/objects/orientedImageryProperties/). No
+code is taken: [Esri/oriented-imagery](https://github.com/Esri/oriented-imagery) (Apache 2.0) is for Oriented Imagery
+Classic web widgets, and the one widget file looked at had no footprint geometry. A real oriented imagery layer is
+created in ArcGIS Pro and viewed with the oriented imagery viewer
+([overview](https://doc.esri.com/en/arcgis-pro/latest/help/data/imagery/oriented-imagery-overview.html)); the pages
+read do not mention StoryMaps.
 
 ## Aim
 
