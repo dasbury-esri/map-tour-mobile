@@ -51,6 +51,7 @@ import org.geotrailmaps.data.CoordinateFormat
 import org.geotrailmaps.data.Formats
 import org.geotrailmaps.data.Settings
 import org.geotrailmaps.data.TrackAccuracy
+import org.geotrailmaps.data.TrackWidth
 import org.geotrailmaps.data.Units
 import org.geotrailmaps.geo.LatLon
 import org.geotrailmaps.render.BasemapSource
@@ -71,6 +72,7 @@ fun SettingsScreen(settings: Settings, onBack: () -> Unit) {
     val format by settings.coordinateFormat.collectAsState()
     val units by settings.units.collectAsState()
     val trackAccuracy by settings.trackAccuracy.collectAsState()
+    val trackWidth by settings.trackWidth.collectAsState()
     val reopenLastMap by settings.reopenLastMap.collectAsState()
     val defaultBasemap by settings.defaultBasemap.collectAsState()
     val basemaps by settings.basemaps.collectAsState()
@@ -123,6 +125,13 @@ fun SettingsScreen(settings: Settings, onBack: () -> Unit) {
             Column(Modifier.selectableGroup()) {
                 for (a in TrackAccuracy.entries) {
                     Choice(a.label(units), null, selected = a == trackAccuracy) { settings.setTrackAccuracy(a) }
+                }
+            }
+            // PathCast: the width of recorded tracks on the map.
+            SectionTitle("Track line width")
+            Column(Modifier.selectableGroup()) {
+                for (w in TrackWidth.entries) {
+                    Choice(w.label, null, selected = w == trackWidth) { settings.setTrackWidth(w) }
                 }
             }
             SectionTitle("Background map for new maps")

@@ -84,14 +84,14 @@ internal fun quietLineWidthDp(metersPerDp: Double): Float {
  * edge in the opposite tone to the line, and faded to their [Feature.lineOpacity]. Lines with the
  * same opacity are faded together as one layer, so tracks that overlap or double back stay one
  * light tint instead of building up. Only [selectedId] is bold (and solid).
- * PathCast: tracks are always drawn at the selected line's width (without its halo), and start out nearly solid.
+ * PathCast: tracks are drawn at the width chosen in Settings, and start out nearly solid.
  */
-fun DrawScope.drawShapes(features: List<Feature>, selectedId: String?, geometry: FeatureGeometry, viewport: MapViewport, lineWidthDp: Float) {
+fun DrawScope.drawShapes(features: List<Feature>, selectedId: String?, geometry: FeatureGeometry, viewport: MapViewport, lineWidthDp: Float, trackWidthDp: Float) {
     val bounds = viewport.visibleViewBounds()
     // By opacity, in the order first met, so the draw order stays close to the features' order.
     val quiet = LinkedHashMap<Float, ArrayList<Pair<Path, Color>>>()
     var selected: Pair<Path, Color>? = null
-    val tracks = HashSet<Path>() // PathCast: tracks keep the full line width at every zoom
+    val tracks = HashSet<Path>() // PathCast: tracks have their own width (Settings), the same at every zoom
     for (f in features) {
         if (f.type == FeatureType.POINT) continue
         val color = Color(f.color)
@@ -104,7 +104,7 @@ fun DrawScope.drawShapes(features: List<Feature>, selectedId: String?, geometry:
         val width = lineWidthDp * density
         val edge = Stroke(width + MapStyle.quietEdge.toPx() * 2, cap = StrokeCap.Round, join = StrokeJoin.Round)
         val line = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        val trackWidth = MapStyle.lineWidth.toPx()
+        val trackWidth = trackWidthDp * density
         val trackEdge = Stroke(trackWidth + MapStyle.quietEdge.toPx() * 2, cap = StrokeCap.Round, join = StrokeJoin.Round)
         val trackLine = Stroke(trackWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
         for ((opacity, group) in quiet) {
@@ -119,10 +119,12 @@ fun DrawScope.drawShapes(features: List<Feature>, selectedId: String?, geometry:
         }
     }
     selected?.let { (path, color) ->
-        drawPath(path, MapStyle.selectionHalo, style = Stroke(MapStyle.lineWidth.toPx() * 2.5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        // PathCast: a selected track is never narrower than it is drawn otherwise.
+        val bold = if (path in tracks) maxOf(MapStyle.lineWidth.toPx(), trackWidthDp * density) else MapStyle.lineWidth.toPx()
+        drawPath(path, MapStyle.selectionHalo, style = Stroke(bold * 2.5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         // A contrasting casing keeps the line readable on any map colour.
-        drawPath(path, casingFor(color), style = Stroke(MapStyle.lineWidth.toPx() * 1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawPath(path, color, style = Stroke(MapStyle.lineWidth.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(path, casingFor(color), style = Stroke(bold * 1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(path, color, style = Stroke(bold, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 

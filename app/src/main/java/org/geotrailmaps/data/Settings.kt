@@ -157,6 +157,18 @@ class Settings(context: Context) {
         _trackAccuracy.value = value
     }
 
+    // PathCast: how wide recorded tracks are drawn on the map.
+    private val _trackWidth = MutableStateFlow(enumOrDefault(prefs.getString("trackWidth", null), TrackWidth.MEDIUM))
+    val trackWidth: StateFlow<TrackWidth> = _trackWidth
+
+    fun setTrackWidth(value: TrackWidth) {
+        prefs.edit { putString("trackWidth", value.name) }
+        _trackWidth.value = value
+    }
+
     private inline fun <reified T : Enum<T>> enumOrDefault(name: String?, default: T): T =
         enumValues<T>().firstOrNull { it.name == name } ?: default
 }
+
+/** PathCast: the width of a recorded track's line on the map, in dp. */
+enum class TrackWidth(val label: String, val dp: Float) { NARROW("Narrow", 4f), MEDIUM("Medium", 6f), WIDE("Wide", 9f) }

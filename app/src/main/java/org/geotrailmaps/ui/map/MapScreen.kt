@@ -283,6 +283,7 @@ private fun MapContent(
     val openLocationSettings = { context.startActivity(Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
     val format by settings.coordinateFormat.collectAsState()
     val units by settings.units.collectAsState()
+    val trackWidth by settings.trackWidth.collectAsState() // PathCast
     // Each map keeps its own background; one opened before it had a choice gets the default from Settings.
     val defaultBasemap by settings.defaultBasemap.collectAsState()
     val basemaps by settings.basemaps.collectAsState()
@@ -988,7 +989,7 @@ private fun MapContent(
                 val shown = session.shownFeatures
                 val mid = viewport.toScreen(viewport.center)
                 val metersPerDp = Geodesy.distance(proj.toLatLon(mid), proj.toLatLon(mid + Offset(100f, 0f))) / 100 * this.density
-                drawShapes(shown, selectedId, session.geometry!!, viewport, quietLineWidthDp(metersPerDp))
+                drawShapes(shown, selectedId, session.geometry!!, viewport, quietLineWidthDp(metersPerDp), trackWidth.dp)
                 if (addingTrails) {
                     if (trailMode == TrailMode.PICK) mapLines?.let { drawPickableLines(it, usedLines, draft.picked.toSet(), viewport) }
                     drawTrails(session.trailFeatures, session.geometry, viewport)
