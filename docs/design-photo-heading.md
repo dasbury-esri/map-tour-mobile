@@ -42,7 +42,8 @@ Suggested: C first, and A when the photo has it. D only if C proves tiresome.
 
 - `trip.geojson`: optional `heading` on a point, degrees clockwise from true north. An added field, so the v1 schema
   allows it.
-- The publisher draws one polygon per heading into the web map: 60 degrees wide and 30 m long to start, both settable.
+- The publisher draws one polygon per heading into the web map: as wide as the lens (60 degrees if unknown) and 50
+  pixels long at the zoom a place opens at (about 100 m at 1:10,000), so it shows past the place's marker.
 
 ## To settle first
 

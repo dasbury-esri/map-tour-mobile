@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from helpers import make_jpeg  # noqa: E402
-from maptour_publisher.cone import DEFAULT_FIELD_OF_VIEW, FAR_DISTANCE_M, cones, field_of_view, ring  # noqa: E402
+from maptour_publisher.cone import DEFAULT_FIELD_OF_VIEW, cones, far_distance, field_of_view, ring  # noqa: E402
 from maptour_publisher.exif import read_photo_info  # noqa: E402
 from maptour_publisher.story import build_story  # noqa: E402
 from maptour_publisher.trip import Place, Trip  # noqa: E402
@@ -41,14 +41,14 @@ class ConeTest(unittest.TestCase):
 
     def test_declination_corrects_magnetic_directions_only(self):
         magnetic, true = self.photo("m.jpg", direction=(350, "M")), self.photo("t.jpg", direction=(350, "T"))
-        self.assertEqual([c["heading"] for c in cones(self.trip(magnetic, true).places, 13.0)], [3.0, 350.0])
+        self.assertEqual([c["heading"] for c in cones(self.trip(magnetic, true).places, 13.0, 10000)], [3.0, 350.0])
 
     def test_sector_reaches_the_far_distance_to_the_east(self):
-        r = ring({"lon": LON, "lat": LAT, "heading": 90, "fov": 60})
+        r = ring({"lon": LON, "lat": LAT, "heading": 90, "fov": 60, "far": 30})
         self.assertEqual(r[0], r[-1])
         apex, stretch = r[0], 1 / math.cos(math.radians(LAT))
         for x, y in r[1:-1]:
-            self.assertAlmostEqual(math.hypot(x - apex[0], y - apex[1]) / stretch, FAR_DISTANCE_M, delta=0.05)
+            self.assertAlmostEqual(math.hypot(x - apex[0], y - apex[1]) / stretch, 30, delta=0.05)
             self.assertGreater(x, apex[0])
         self.assertGreater(r[1][1], r[-2][1])  # left edge first: north of the right edge when facing east
 
@@ -63,6 +63,10 @@ class ConeTest(unittest.TestCase):
     def test_uncorrected_magnetic_direction_is_reported(self):
         warnings = build_story(self.trip(self.photo(direction=(90, "M")))).warnings
         self.assertTrue(any("magnetic north" in w for w in warnings), warnings)
+
+    def test_length_follows_the_zoom_a_place_opens_at(self):
+        self.assertAlmostEqual(far_distance(LAT, 10000), 104.6, delta=0.2)
+        self.assertAlmostEqual(far_distance(LAT, 2500), far_distance(LAT, 10000) / 4, delta=0.1)
 
     def test_no_direction_no_layer(self):
         self.assertIsNone(build_story(self.trip(self.photo())).webmap)

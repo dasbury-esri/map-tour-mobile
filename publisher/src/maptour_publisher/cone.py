@@ -13,7 +13,8 @@ import math
 from .exif import read_photo_info
 
 DEFAULT_FIELD_OF_VIEW = 60.0
-FAR_DISTANCE_M = 30.0
+# How long a cone is on screen at the zoom a tour place opens at: long enough to show past the place's marker.
+CONE_PIXELS = 50
 _STEP_DEG = 5.0
 _FRAME_DIAGONAL_MM = 43.27  # of 36 x 24 mm film, which "35 mm equivalent" focal lengths refer to
 _R = 6378137.0
@@ -27,7 +28,12 @@ def field_of_view(info) -> float:
     return round(math.degrees(2 * math.atan(across / (2 * info.focal_35mm))), 1)
 
 
-def cones(places, declination: float | None) -> list[dict]:
+def far_distance(lat: float, place_scale: int) -> float:
+    """Ground metres that CONE_PIXELS cover at latitude `lat` on a map at 1:`place_scale` (96 dpi)."""
+    return round(CONE_PIXELS * place_scale * 0.0254 / 96 * math.cos(math.radians(lat)), 1)
+
+
+def cones(places, declination: float | None, place_scale: int) -> list[dict]:
     """One entry per photo with a direction. `declination` (degrees east) turns magnetic directions into true ones."""
     out = []
     for place in places:
@@ -39,7 +45,8 @@ def cones(places, declination: float | None) -> list[dict]:
             if not info.direction_is_true and declination is not None:
                 heading += declination
             out.append({"title": place.title, "lon": place.lon, "lat": place.lat, "heading": round(heading % 360, 1),
-                        "fov": field_of_view(info), "magnetic": not info.direction_is_true})
+                        "fov": field_of_view(info), "far": far_distance(place.lat, place_scale),
+                        "magnetic": not info.direction_is_true})
     return out
 
 
@@ -51,7 +58,7 @@ def ring(cone: dict) -> list[list[float]]:
     """The sector in Web Mercator: camera, arc from left to right, camera (clockwise, as Esri outer rings are)."""
     x, y = _mercator(cone["lon"], cone["lat"])
     # Web Mercator units are stretched by 1/cos(latitude) against ground metres.
-    radius = FAR_DISTANCE_M / math.cos(math.radians(cone["lat"]))
+    radius = cone["far"] / math.cos(math.radians(cone["lat"]))
     steps = max(1, math.ceil(cone["fov"] / _STEP_DEG))
     arc = []
     for k in range(steps + 1):
@@ -72,7 +79,7 @@ def cone_layer(found: list[dict]) -> dict:
               {"name": "FarDistance", "type": "esriFieldTypeDouble", "alias": "Far distance"}]
     features = [{"geometry": {"rings": [ring(c)], "spatialReference": sr},
                  "attributes": {"OBJECTID": i, "name": c["title"], "CameraHeading": c["heading"],
-                                "HorizontalFieldOfView": c["fov"], "NearDistance": 0, "FarDistance": FAR_DISTANCE_M}}
+                                "HorizontalFieldOfView": c["fov"], "NearDistance": 0, "FarDistance": c["far"]}}
                 for i, c in enumerate(found, start=1)]
     symbol = {"type": "esriSFS", "style": "esriSFSSolid", "color": [255, 170, 0, 90],
               "outline": {"type": "esriSLS", "style": "esriSLSSolid", "color": [230, 120, 0, 255], "width": 1}}

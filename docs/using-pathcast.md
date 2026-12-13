@@ -56,8 +56,8 @@ Written from the owner's field tests; if a screen has moved, fix it here.
     but softer, because the same number of pixels cover more ground. If the first is too tight,
     download and publish again with the second.
   - Left out, with a message, for a map on an older datum or if the PDF can't be drawn.
-- **Direction cones:** a photo that records which way the camera faced gets a cone on the tour's map, 30 m long, from
-  the place's pin. All cones show at once. They are drawn in the web map that publishing creates, so not when you
+- **Direction cones:** a photo that records which way the camera faced gets a cone on the tour's map, from the place's pin,
+  about 100 m long at the zoom a place opens at. All cones show at once. They are drawn in the web map that publishing creates, so not when you
   give an existing web map.
 - **Publish from the app:** sign in once under **Settings → ArcGIS → Sign in** (your browser opens; PathCast never
   sees your password). Then **Publish tour…** has **Publish to ArcGIS** already ticked; tick **Also save a copy to
