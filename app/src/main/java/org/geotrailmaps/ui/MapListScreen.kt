@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Terrain
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -108,6 +109,8 @@ fun MapListScreen(
     onSettings: () -> Unit,
     /** Opens Tracks: the recording, and recorded tracks whatever map they're on. */
     onTracks: () -> Unit,
+    /** PathCast: finding and downloading USGS quads. */
+    onUsgs: () -> Unit,
     /** Global features that only map [id] shows, so deleting it leaves them on no map. */
     onlyOnMap: (String) -> Int,
 ) {
@@ -165,11 +168,19 @@ fun MapListScreen(
             }
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onImport,
-                icon = { Icon(Icons.Filled.Add, null) },
-                text = { Text("Import maps") },
-            )
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // PathCast
+                ExtendedFloatingActionButton(
+                    onClick = onUsgs,
+                    icon = { Icon(Icons.Filled.Terrain, null) },
+                    text = { Text("USGS maps") },
+                )
+                ExtendedFloatingActionButton(
+                    onClick = onImport,
+                    icon = { Icon(Icons.Filled.Add, null) },
+                    text = { Text("Import maps") },
+                )
+            }
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
