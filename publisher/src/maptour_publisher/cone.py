@@ -81,8 +81,9 @@ def cone_layer(found: list[dict]) -> dict:
                  "attributes": {"OBJECTID": i, "name": c["title"], "CameraHeading": c["heading"],
                                 "HorizontalFieldOfView": c["fov"], "NearDistance": 0, "FarDistance": c["far"]}}
                 for i, c in enumerate(found, start=1)]
-    symbol = {"type": "esriSFS", "style": "esriSFSSolid", "color": [255, 170, 0, 90],
-              "outline": {"type": "esriSLS", "style": "esriSLSSolid", "color": [230, 120, 0, 255], "width": 1}}
+    # The hue of the app's location dot (#1E88E5), lighter: #64B5F6 filled, #42A5F5 around.
+    symbol = {"type": "esriSFS", "style": "esriSFSSolid", "color": [100, 181, 246, 115],
+              "outline": {"type": "esriSLS", "style": "esriSLSSolid", "color": [66, 165, 245, 255], "width": 1}}
     return {"id": "photo-direction", "title": "Photo direction", "layerType": "ArcGISFeatureLayer",
             "visibility": True, "opacity": 1, "featureCollection": {"layers": [{
                 "layerDefinition": {"id": 0, "name": "Photo direction", "geometryType": "esriGeometryPolygon",
