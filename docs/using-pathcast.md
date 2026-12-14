@@ -21,6 +21,10 @@ Written from the owner's field tests; if a screen has moved, fix it here.
 
 - **Add a place:** **+ Add → Point**, or **+ Add → Photo** (opens the camera, makes a point
   at your position, and drops the point again if you cancel without a photo or text).
+- **Compass direction in photos:** Android opens only the built-in camera for another app unless that app names one,
+  so install **Open Camera**, turn on its **Store compass direction** setting, and in PathCast turn on **Settings →
+  Camera → Take photos with Open Camera**. Those photos keep what Open Camera saved, location included, when you
+  publish them.
 - **Photo credit** (from the build after `.24`): a photo you take in PathCast is credited "Photo: your ArcGIS name"
   while you're signed in (switch it off under **Settings → ArcGIS**). Gallery photos get no credit: type the right one.
 - A place's **name** is its title in the tour and its **description** its text.

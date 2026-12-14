@@ -99,7 +99,7 @@ fun PhotoRow(
         change(current + names.map { PointPhoto(it, attribution = credit) })
     }
 
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+    val camera = rememberLauncherForActivityResult(org.geotrailmaps.ui.TakePictureWithChosenCamera()) { taken ->
         val file = cameraFile?.let(::File) ?: return@rememberLauncherForActivityResult
         cameraFile = null
         val fromStart = cameraFromStart
