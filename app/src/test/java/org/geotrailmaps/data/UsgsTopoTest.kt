@@ -22,7 +22,7 @@ class UsgsTopoTest {
     fun newestEditionOfEachQuadWithTheOneYouAreOnFirst() {
         val quads = UsgsTopo.pick(mapOf("items" to items), LatLon(37.74, -119.59))
         assertEquals(listOf("Half Dome, CA", "Yosemite Falls, CA"), quads.map { it.name })
-        assertEquals(listOf("2026", "2021"), quads.map { it.year })
+        assertEquals(listOf("2026", "2021"), quads.map { it.detail })
         assertEquals("USGS Half Dome, CA 2026", quads.first().mapName)
     }
 

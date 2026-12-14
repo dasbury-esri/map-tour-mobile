@@ -157,12 +157,6 @@ class TopoDownloads(private val context: Context, private val library: MapLibrar
         }
     }.orEmpty()
 
-    /** Stops the download of [name] and deletes what arrived. */
-    fun cancel(name: String) {
-        downloads().filter { it.name == name }.forEach { manager.remove(it.id) }
-        _progress.value -= name
-    }
-
     /** Follows the downloads until none are left, importing each as it arrives. Safe to call again. */
     fun watch() {
         if (watcher?.isActive == true) return
