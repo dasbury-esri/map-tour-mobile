@@ -20,7 +20,7 @@ class UsgsTopoTest {
 
     @Test
     fun newestEditionOfEachQuadWithTheOneYouAreOnFirst() {
-        val quads = UsgsTopo.pick(items, LatLon(37.74, -119.59))
+        val quads = UsgsTopo.pick(mapOf("items" to items), LatLon(37.74, -119.59))
         assertEquals(listOf("Half Dome, CA", "Yosemite Falls, CA"), quads.map { it.name })
         assertEquals(listOf("2026", "2021"), quads.map { it.year })
         assertEquals("USGS Half Dome, CA 2026", quads.first().mapName)
@@ -28,11 +28,11 @@ class UsgsTopoTest {
 
     @Test
     fun oldTitlesLoseTheirPrefixAndYear() =
-        assertEquals("Yosemite Falls, CA", UsgsTopo.pick(items.takeLast(1), LatLon(37.8, -119.6)).single().name)
+        assertEquals("Yosemite Falls, CA", UsgsTopo.pick(mapOf("items" to items.takeLast(1)), LatLon(37.8, -119.6)).single().name)
 
     @Test
     fun anythingButAnHttpsPdfIsLeftOut() =
-        assertEquals(0, UsgsTopo.pick(listOf(item("x map for Y", "2020-01-01", 0.0, "http://example.org/a.pdf")), LatLon(0.0, 0.0)).size)
+        assertEquals(0, UsgsTopo.pick(mapOf("items" to listOf(item("x map for Y", "2020-01-01", 0.0, "http://example.org/a.pdf"))), LatLon(0.0, 0.0)).size)
 
     @Test
     fun thePlaceIsRoundedBeforeItIsSent() = assertEquals(

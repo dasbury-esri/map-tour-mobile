@@ -69,8 +69,8 @@ class App : Application() {
     }
 
     val library by lazy { MapLibrary(this) }
-    /** PathCast: finding and downloading USGS quads. */
-    val usgs by lazy { org.geotrailmaps.data.UsgsDownloads(this, library) }
+    /** Finding and downloading topo quads. */
+    val topo by lazy { org.geotrailmaps.data.TopoDownloads(this, library) }
     val settings by lazy { Settings(this) }
     val tracker by lazy { LocationTracker(this) }
     /** PathCast: the ArcGIS sign-in (ADR-004). */
@@ -182,9 +182,11 @@ private fun AppRoot(app: App, incoming: MutableStateFlow<Uri?>) {
     var focus by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showTracks by rememberSaveable { mutableStateOf(false) }
-    var showUsgs by rememberSaveable { mutableStateOf(false) }
-    // PathCast: import any quad that finished downloading while the app wasn't running.
-    LaunchedEffect(Unit) { app.usgs.watch() }
+    /** The title of the topo source whose screen is open. */
+    var topoTitle by rememberSaveable { mutableStateOf<String?>(null) }
+    val topoSource = org.geotrailmaps.data.TOPO_SOURCES.find { it.title == topoTitle }
+    // Import any quad that finished downloading while the app wasn't running.
+    LaunchedEffect(Unit) { app.topo.watch() }
     /**
      * An off-map area opened from My Maps and not named yet: open while [openMapId] is its id.
      * It's in the library once something is added to it.
@@ -211,7 +213,7 @@ private fun AppRoot(app: App, incoming: MutableStateFlow<Uri?>) {
         val fix = withTimeoutOrNull(REOPEN_WAIT_MS) {
             merge(
                 app.tracker.location.filterNotNull(),
-                snapshotFlow { openMapId != null || showSettings || showTracks || showUsgs || importing }.filter { it }.map { null },
+                snapshotFlow { openMapId != null || showSettings || showTracks || topoTitle != null || importing }.filter { it }.map { null },
             ).first()
         } ?: return@LaunchedEffect
         if (geo.distanceFromMap(LatLon(fix.latitude, fix.longitude)) <= REOPEN_NEAR_METERS) openMapId = lastMapId
@@ -272,7 +274,7 @@ private fun AppRoot(app: App, incoming: MutableStateFlow<Uri?>) {
         focus = null
         showSettings = false
         showTracks = false
-        showUsgs = false
+        topoTitle = null
         import(listOf(uri))
     }
 
@@ -295,11 +297,12 @@ private fun AppRoot(app: App, incoming: MutableStateFlow<Uri?>) {
             onShowTrackOn = { map, track -> showTracks = false; focus = map to track; openMapId = map },
             onBack = { showTracks = false },
         )
-        showUsgs -> org.geotrailmaps.ui.UsgsScreen(
-            usgs = app.usgs,
+        topoSource != null -> org.geotrailmaps.ui.TopoScreen(
+            source = topoSource,
+            downloads = app.topo,
             maps = maps,
             myLocation = location?.let { LatLon(it.latitude, it.longitude) },
-            onBack = { showUsgs = false },
+            onBack = { topoTitle = null },
         )
         // Keyed, so the map being left isn't shown while the next one opens.
         openEntry != null -> key(openEntry.id) { MapScreen(
@@ -338,7 +341,7 @@ private fun AppRoot(app: App, incoming: MutableStateFlow<Uri?>) {
             },
             onOpen = { openMapId = it },
             onTracks = { showTracks = true },
-            onUsgs = { showUsgs = true },
+            onTopo = { topoTitle = it.title },
             onlyOnMap = app.library::onlyOnMap,
             onRename = app.library::rename,
             onDelete = app.library::delete,
