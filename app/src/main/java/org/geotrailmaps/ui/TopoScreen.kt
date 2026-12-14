@@ -41,20 +41,21 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.geotrailmaps.data.CoordinateParser
 import org.geotrailmaps.data.MapEntry
-import org.geotrailmaps.data.UsgsDownloads
-import org.geotrailmaps.data.UsgsQuad
+import org.geotrailmaps.data.TopoDownloads
+import org.geotrailmaps.data.TopoQuad
+import org.geotrailmaps.data.TopoSource
 import org.geotrailmaps.geo.LatLon
 
-/** PathCast: finds US Topo quads around a place and downloads them into My Maps. */
+/** Finds a source's quads around a place and downloads them into My Maps. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun UsgsScreen(usgs: UsgsDownloads, maps: List<MapEntry>, myLocation: LatLon?, onBack: () -> Unit) {
+fun TopoScreen(source: TopoSource, downloads: TopoDownloads, maps: List<MapEntry>, myLocation: LatLon?, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val progress by usgs.progress.collectAsState()
+    val progress by downloads.progress.collectAsState()
     var where by rememberSaveable { mutableStateOf("") }
-    var results by remember { mutableStateOf<List<UsgsQuad>?>(null) }
+    var results by remember { mutableStateOf<List<TopoQuad>?>(null) }
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
 
@@ -65,11 +66,11 @@ fun UsgsScreen(usgs: UsgsDownloads, maps: List<MapEntry>, myLocation: LatLon?, o
         results = null
         scope.launch {
             try {
-                results = usgs.search(at)
+                results = downloads.search(source, at)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                problem = "Couldn't search USGS. Check the connection and try again."
+                problem = "Couldn't search. Check the connection and try again."
             } finally {
                 busy = false
             }
@@ -80,18 +81,14 @@ fun UsgsScreen(usgs: UsgsDownloads, maps: List<MapEntry>, myLocation: LatLon?, o
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("USGS topo maps") },
+                title = { Text(source.title) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
             )
         },
     ) { padding ->
         Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "US Topo quads of the United States, from the USGS National Map. Searching sends the place, rounded " +
-                        "to about 1 km, to USGS.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                Text(source.about, style = MaterialTheme.typography.bodyMedium)
                 Button(onClick = { myLocation?.let(::search) }, enabled = myLocation != null && !busy) {
                     Text(if (myLocation == null) "Waiting for GPS…" else "Find maps where I am")
                 }
@@ -106,7 +103,7 @@ fun UsgsScreen(usgs: UsgsDownloads, maps: List<MapEntry>, myLocation: LatLon?, o
                 FilledTonalButton(onClick = { typed?.let(::search) }, enabled = typed != null && !busy) { Text("Find maps there") }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                if (results?.isEmpty() == true) Text("No US Topo maps there.")
+                if (results?.isEmpty() == true) Text(source.nothingThere)
             }
             for (quad in results.orEmpty()) {
                 val arriving = quad.mapName in progress
@@ -115,7 +112,9 @@ fun UsgsScreen(usgs: UsgsDownloads, maps: List<MapEntry>, myLocation: LatLon?, o
                     headlineContent = { Text(quad.name) },
                     supportingContent = {
                         Column {
-                            Text("${quad.year} · ${Formatter.formatShortFileSize(context, quad.bytes)}")
+                            Text(
+                                if (quad.bytes > 0) "${quad.detail} · ${Formatter.formatShortFileSize(context, quad.bytes)}" else quad.detail,
+                            )
                             if (arriving) {
                                 if (done == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                                 else LinearProgressIndicator({ done }, Modifier.fillMaxWidth())
@@ -125,8 +124,8 @@ fun UsgsScreen(usgs: UsgsDownloads, maps: List<MapEntry>, myLocation: LatLon?, o
                     trailingContent = {
                         when {
                             maps.any { it.name == quad.mapName } -> Text("In My Maps")
-                            arriving -> TextButton(onClick = { usgs.cancel(quad.mapName) }) { Text("Cancel") }
-                            else -> FilledTonalButton(onClick = { problem = usgs.download(quad) }) { Text("Download") }
+                            arriving -> TextButton(onClick = { downloads.cancel(quad.mapName) }) { Text("Cancel") }
+                            else -> FilledTonalButton(onClick = { downloads.download(quad) }) { Text("Download") }
                         }
                     },
                 )

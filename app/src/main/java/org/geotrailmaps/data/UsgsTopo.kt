@@ -1,39 +1,27 @@
 package org.geotrailmaps.data
 
-import org.geotrailmaps.geo.Geodesy
 import org.geotrailmaps.geo.LatLon
-import java.util.Locale
 
-// PathCast: finding US Topo quads with the USGS National Map's download interface (TNM Access).
-
-/** One quad, in its newest edition. [mapName] is what it is called in My Maps. */
-data class UsgsQuad(val name: String, val year: String, val bytes: Long, val url: String, val box: LatLonBox) {
-    val mapName = "USGS $name $year".replace(Regex("[^A-Za-z0-9 ,.'()-]"), " ")
-}
-
-object UsgsTopo {
+/** US Topo quads, found with the USGS National Map's download interface (TNM Access). One per footprint, newest edition. */
+object UsgsTopo : TopoSource {
     private const val ENDPOINT = "https://tnmaccess.nationalmap.gov/api/v1/products"
-    /** Degrees searched each side: a quad is 0.125 across, so this takes in the neighbors too. */
-    private const val AROUND = 0.07
 
-    /** The place is rounded to 0.01 degree (about 1 km) before it is sent. */
-    fun queryUrl(at: LatLon): String {
-        val lat = Math.round(at.lat * 100) / 100.0
-        val lon = Math.round(at.lon * 100) / 100.0
-        val box = String.format(Locale.US, "%.2f,%.2f,%.2f,%.2f", lon - AROUND, lat - AROUND, lon + AROUND, lat + AROUND)
-        return "$ENDPOINT?datasets=US%20Topo&bbox=$box&max=200&outputFormat=JSON"
-    }
+    override val title = "USGS topo maps"
+    override val about = "US Topo quads of the United States, from the USGS National Map. Searching sends the place, " +
+        "rounded to about 1 km, to USGS."
+    override val nothingThere = "No US Topo maps there."
 
-    /**
-     * The quads in an answer's "items", one per footprint (the newest edition): the one [at] is on first,
-     * then by the distance to their middles. Entries without what a download needs are left out.
-     */
-    fun pick(items: List<Map<String, Any?>>, at: LatLon): List<UsgsQuad> = items.mapNotNull(::edition)
-        .groupBy { (_, q) -> q.box }
-        .map { (_, editions) -> editions.maxBy { (date, _) -> date }.second }
-        .sortedWith(compareBy({ !contains(it.box, at) }, { Geodesy.distance(at, middle(it.box)) }))
+    override fun queryUrl(at: LatLon) = "$ENDPOINT?datasets=US%20Topo&bbox=${searchBox(at)}&max=200&outputFormat=JSON"
 
-    private fun edition(item: Map<String, Any?>): Pair<String, UsgsQuad>? {
+    override fun pick(answer: Map<String, Any?>, at: LatLon): List<TopoQuad> =
+        (answer["items"] as? List<*> ?: error("No items in the answer"))
+            .mapNotNull { edition(it as? Map<*, *> ?: return@mapNotNull null) }
+            .groupBy { (_, q) -> q.box }
+            .map { (_, editions) -> editions.maxBy { (date, _) -> date }.second }
+            .nearestFirst(at)
+
+    /** An item with its publication date; null without what a download needs. */
+    private fun edition(item: Map<*, *>): Pair<String, TopoQuad>? {
         val url = item["downloadURL"] as? String ?: return null
         if (!url.startsWith("https://") || !url.endsWith(".pdf", ignoreCase = true)) return null
         val date = item["publicationDate"] as? String ?: return null
@@ -44,10 +32,7 @@ object UsgsTopo {
         val name = (item["title"] as? String ?: return null)
             .substringAfter(" map for ")
             .replace(Regex("\\s+(19|20)\\d\\d$"), "")
-        return date to UsgsQuad(name, date.take(4), (item["sizeInBytes"] as? Number)?.toLong() ?: 0, url, box)
+        val year = date.take(4)
+        return date to TopoQuad(name, year, (item["sizeInBytes"] as? Number)?.toLong() ?: 0, url, box, topoMapName("USGS $name $year"))
     }
-
-    private fun contains(b: LatLonBox, p: LatLon) = p.lat in b.south..b.north && p.lon in b.west..b.east
-
-    private fun middle(b: LatLonBox) = LatLon((b.south + b.north) / 2, (b.west + b.east) / 2)
 }

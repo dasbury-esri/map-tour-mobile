@@ -39,13 +39,19 @@ Each request reveals your IP address and the area you are viewing, which is near
 position. The provider's own policy applies. To stop tile requests, set "Background map for new maps" to None in
 Settings, and set None under Layers on any map that already shows one.
 
-## Finding and downloading USGS maps (only when you ask)
+## Finding and downloading topo maps (only when you ask)
 
-Under **USGS maps**, searching sends the place you chose (where you are, or coordinates you typed), rounded to about
-1 km, to `tnmaccess.nationalmap.gov`, run by the U.S. Geological Survey. Downloading a map fetches the file from the
-address in USGS's answer (currently `prd-tnm.s3.amazonaws.com`, Amazon storage used by USGS) using Android's download
-service. Both see your IP address; the file requested shows which area you chose. No account is used. See the
-[USGS privacy policies](https://www.usgs.gov/information-policies-and-instructions/privacy-policies).
+Under **Import maps → USGS topo maps** or **Forest Service topo maps**, searching sends the place you chose (where you
+are, or coordinates you typed), rounded to about 1 km:
+
+- USGS: to `tnmaccess.nationalmap.gov`, run by the U.S. Geological Survey
+  ([privacy policies](https://www.usgs.gov/information-policies-and-instructions/privacy-policies));
+- Forest Service: to the USDA Forest Service's map index on `services1.arcgis.com` (ArcGIS Online, run by Esri;
+  [Esri's privacy statement](https://www.esri.com/en-us/privacy/overview)).
+
+Downloading a map fetches the file from the publisher's server (currently `prd-tnm.s3.amazonaws.com`, Amazon storage
+used by USGS, or `data.fs.usda.gov`) using Android's download service. Each server sees your IP address; the file
+requested shows which area you chose. No account is used.
 
 ## Signing in to ArcGIS (optional)
 
