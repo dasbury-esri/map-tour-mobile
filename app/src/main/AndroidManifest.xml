@@ -3,13 +3,15 @@
 
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <!-- Track recording keeps GPS on in a foreground service, with a notification. -->
+    <!-- Recording, Live Routes and Alerts use GPS in a foreground service, with a notification. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- PathCast: publishing goes on in a foreground service, with the screen off if need be. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Live Routes and Alerts buzz. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Only for the optional background map (OpenStreetMap, satellite or user-added tiles). -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
@@ -25,7 +27,10 @@
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:theme="@style/Theme.GeoTrailMaps"
-        android:supportsRtl="true">
+        android:supportsRtl="true"
+        android:backupAgent=".data.AppBackupAgent"
+        android:fullBackupOnly="true">
+        <!-- The agent chooses what fits in Android's backup (it has a 25 MB limit), and leaves out map files. -->
 
         <!-- configChanges: Compose relayouts on rotation, so the open map isn't reloaded.
              adjustResize: with edge-to-edge the window is neither panned nor resized for the
@@ -64,7 +69,7 @@
         </activity>
 
         <service
-            android:name=".track.RecordingService"
+            android:name=".track.GpsService"
             android:exported="false"
             android:foregroundServiceType="location" />
 
@@ -80,7 +85,12 @@
             android:isolatedProcess="true"
             android:process=":pdf" />
 
-        <!-- Pause and Stop on the track notifications. -->
+        <!-- Wakes the GPS service for its next check. -->
+        <receiver
+            android:name=".track.GpsAlarmReceiver"
+            android:exported="false" />
+
+        <!-- Pause, Stop and Alerts off on the notifications. -->
         <receiver
             android:name=".track.RecordingActionReceiver"
             android:exported="false" />

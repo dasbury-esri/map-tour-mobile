@@ -69,7 +69,9 @@ fun ExportDialog(
     mapPdfBytes: Long? = null,
     /** PathCast: only the trip format (with [onDownloadTrip]); the name is the trip's title too. */
     tripOnly: Boolean = false,
-    /** PathCast: features to start unticked (e.g. from earlier days). */
+    /** Whether each feature starts ticked; the others are listed, to tick if wanted. */
+    tickedAtFirst: (Feature) -> Boolean = { true },
+    /** PathCast: features to start unticked as well (e.g. from earlier days); counted in the trip's explanation. */
     initiallyUnticked: Set<String> = emptySet(),
 ) {
     var name by rememberSaveable { mutableStateOf(defaultName) }
@@ -86,7 +88,12 @@ fun ExportDialog(
     var saveCopy by rememberSaveable { mutableStateOf(false) }
     val publishing = canPublish == true && publish
     // The ones unticked, so a feature added while this is open (a track being recorded) is included.
-    val unticked = remember { mutableStateMapOf<String, Boolean>().apply { initiallyUnticked.forEach { put(it, true) } } }
+    val unticked = remember {
+        mutableStateMapOf<String, Boolean>().apply {
+            features.filterNot(tickedAtFirst).forEach { put(it.id, true) }
+            initiallyUnticked.forEach { put(it, true) }
+        }
+    }
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
 
     // Features drawn in the app (or in a layer that's gone) first, then each layer.

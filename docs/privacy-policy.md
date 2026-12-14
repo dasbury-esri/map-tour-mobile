@@ -8,23 +8,44 @@ from the app. Data leaves your phone only in the ways listed here.
 
 ## Location
 
-PathCast uses your location to show where you are on a map and, when you record, to build a track. Recording goes
-on in the background until you stop it, with a notification if you allow notifications. Location is processed on
-your phone. With each recorded track the app also keeps every position GPS reported while recording, including
-those left out of the track, with their accuracy, speed and bearing. After you delete a track, these are removed
-the next time you start recording, once that track has recorded nothing for a day.
+PathCast uses your location to show where you are on a map; when you record, to build a track; while you navigate,
+to find you a new way when you leave the route and to tell you when you reach a stop; and while alerts are on, to
+tell you when you reach or leave the places you chose. Recording, navigation and alerts go on in the background until
+you pause or stop them, or until no alert is left to check, with a notification if you allow notifications. Alerts are
+off until you turn them on. Set to **Always on**, they use your location in the background without any recording.
+While navigating or while alerts are on, the phone's motion sensor, if it has one, may be used to notice that you
+have started moving, so that GPS is used less. Location is processed on your phone.
+
+With each recorded track the app also keeps every position GPS reported while recording, including those left out of
+the track, with their accuracy, speed, bearing, arrival time, and which positioning source and satellites they came
+from. After you delete a track, these are removed the next time you start recording, once that track has recorded
+nothing for a day.
 
 ## What is stored on your phone
 
-Maps, tracks, places, photos and settings are kept in the app's private storage until you delete them or uninstall
-the app. Also:
+Maps, tracks, places, photos, settings, alerts (and whether you were last at each alert's place), the route you are
+navigating and your progress along it, and lists of the last 50 navigation events and the last 50 alert events, with
+their times and places, are kept in the app's private storage. They stay until you delete or replace them in the app,
+or uninstall it. Also:
 
 - A photo you take from PathCast is copied to your gallery (`Pictures/PathCast`).
 - Files you export or download, including trip files (`.trip.zip`), are saved to your Downloads folder. A trip file
   can hold your places and notes, the track with its times, your photos as they are (with any location and camera
   data in them), and the map's PDF.
-- If Android backup or device-to-device transfer is on, Android may include the app's data in your backup or copy
-  it to a new phone.
+
+## Backups and moving to a new phone
+
+- **Android cloud backup** is off until you turn it on in Settings (and it also needs backup to be on in your phone's
+  settings). It then usually goes to your Google account. It leaves out map files, photos, and the route you are
+  navigating with its recent events. Raw GPS positions go in only as far as Android's size limit allows, newest
+  first. If you have signed in to ArcGIS, it includes your portal address, username and the encrypted renewal token.
+- **Copying straight to a new phone** (Android device-to-device transfer) takes the same data with map files and
+  photos as well, whether or not cloud backup is on. It leaves out the route you are navigating and its recent events.
+- **Back up to a folder** is off until you choose a folder. Your features (with their names, notes and photo
+  credits), recorded tracks with their raw GPS positions (once each track is stopped), alerts, each map's name and
+  placement, and settings are then copied to that folder whenever they change. Anyone or any app that can read the
+  folder, including an app that syncs it elsewhere, can read them. Map files, photos, the ArcGIS sign-in, the route
+  you are navigating and recent events are not copied. Turning it off stops the copying and leaves the files there.
 
 ## Background map tiles
 
@@ -36,7 +57,7 @@ When a background map is shown and the phone is online, PathCast downloads tiles
 - A map source you added in Settings: the server in the address you entered
 
 Each request reveals your IP address and the area you are viewing, which is near you when the map follows your
-position. The provider's own policy applies. To stop tile requests, set "Background map for new maps" to None in
+position. The provider's own policy applies. To stop tile requests, set "Background for new maps" to None in
 Settings, and set None under Layers on any map that already shows one.
 
 ## Finding and downloading topo maps (only when you ask)
@@ -56,8 +77,8 @@ requested shows which area you chose. No account is used.
 ## Signing in to ArcGIS (optional)
 
 Signing in opens ArcGIS's own page in your browser. PathCast never sees your password. It keeps, on your phone:
-the portal address, your username, and a renewal token, encrypted with a key held by Android. Android backup can
-include the encrypted token, but not the key needed to read it. **Sign out** deletes these from the phone; it does
+the portal address, your username, and a renewal token, encrypted with a key held by Android. A backup or transfer
+(see above) can include the encrypted token, but not the key needed to read it. **Sign out** deletes these from the phone; it does
 not cancel the token on the server.
 
 While you are signed in, PathCast also reads your name from your ArcGIS profile and credits photos you take in the

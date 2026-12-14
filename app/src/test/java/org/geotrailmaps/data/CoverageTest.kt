@@ -17,6 +17,19 @@ class CoverageTest {
         assertNull(LatLonBox.of(emptyList()))
     }
 
+    private fun track(vararg p: Pair<Double, Double>) =
+        line(*p).copy(track = TrackData(times = List(p.size) { 1L }, elevations = List(p.size) { null }))
+
+    @Test fun onlyGlobalTracksReachingTheMapAreTickedForExport() {
+        val far = track(51.0 to -120.0, 51.1 to -120.1)
+        assertTrue(exportedByDefault(track(49.2 to -123.5, 49.3 to -123.4), global = true, map))
+        assertFalse(exportedByDefault(far, global = true, map))
+        // The map's own tracks, lines that aren't tracks, and maps with no area: all ticked.
+        assertTrue(exportedByDefault(far, global = false, map))
+        assertTrue(exportedByDefault(line(51.0 to -120.0, 51.1 to -120.1), global = true, map))
+        assertTrue(exportedByDefault(far, global = true, null))
+    }
+
     @Test fun trackInsideOverlaps() = assertTrue(overlaps(line(49.2 to -123.5, 49.3 to -123.4), map))
 
     @Test fun trackLeavingTheMapStillOverlaps() = assertTrue(overlaps(line(49.2 to -123.5, 50.5 to -121.0), map))

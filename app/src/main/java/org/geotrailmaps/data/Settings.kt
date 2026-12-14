@@ -86,25 +86,20 @@ class Settings(context: Context) {
         _recentIcons.value = list
     }
 
-    private val _nameCounts = MutableStateFlow(
-        prefs.getString("nameCounts", null)?.let { s ->
-            runCatching { JSONObject(s).let { o -> o.keys().asSequence().associateWith { o.getInt(it) } } }.getOrNull()
-        }.orEmpty(),
-    )
-    /** How often each name has been given to a point, on any map: see [PointNames]. */
-    val nameCounts: StateFlow<Map<String, Int>> = _nameCounts
-
-    fun nameUsed(name: String) {
-        val counts = PointNames.used(_nameCounts.value, name)
-        if (counts == _nameCounts.value) return
-        prefs.edit { putString("nameCounts", JSONObject(counts).toString()) }
-        _nameCounts.value = counts
+    init {
+        // Names typed were once counted here for suggestions; they now come from the features themselves.
+        if (prefs.contains("nameCounts")) prefs.edit { remove("nameCounts") }
     }
 
     /** PathCast: the name given to the trip on map [mapId]: the default title of its trip bundle and story. Null if none. */
     fun tripTitle(mapId: String): String? = prefs.getString("tripTitle:$mapId", null)?.takeIf { it.isNotBlank() }
 
     fun setTripTitle(mapId: String, title: String) = prefs.edit { putString("tripTitle:$mapId", title.trim()) }
+
+    /** Whether Layers has once explained the icon toggles on its layers' lines. */
+    var iconTogglesHintShown: Boolean
+        get() = prefs.getBoolean("iconTogglesHintShown", false)
+        set(value) = prefs.edit { putBoolean("iconTogglesHintShown", value) }
 
     /** Whether the "tap to show controls" hint has been shown once. */
     var fullscreenHintShown: Boolean
@@ -115,6 +110,20 @@ class Settings(context: Context) {
     var routeNoticeShown: Boolean
         get() = prefs.getBoolean("routeNoticeShown", false)
         set(value) = prefs.edit { putBoolean("routeNoticeShown", value) }
+
+    /** How many times starting navigation has listed the buzzes (it stops after a few). */
+    var buzzLegendShown: Int
+        get() = prefs.getInt("buzzLegendShown", 0)
+        set(value) = prefs.edit { putInt("buzzLegendShown", value) }
+
+    private val _googleBackup = MutableStateFlow(prefs.getBoolean(GOOGLE_BACKUP, false))
+    /** Whether Android may back the app up to the user's Google account (see [AppBackupAgent]). Off unless turned on, for privacy. */
+    val googleBackup: StateFlow<Boolean> = _googleBackup
+
+    fun setGoogleBackup(value: Boolean) {
+        prefs.edit { putBoolean(GOOGLE_BACKUP, value) }
+        _googleBackup.value = value
+    }
 
     private val _reopenLastMap = MutableStateFlow(prefs.getBoolean("reopenLastMap", true))
     /** Whether the app starts on the map left open last time, when you're on or near it. */
@@ -171,6 +180,48 @@ class Settings(context: Context) {
         _trackWidth.value = dp
     }
 
+    private val _routeMargin = MutableStateFlow(prefs.getInt("routeMargin", DEFAULT_MARGIN_M))
+    /** How far (m) from a Live Route still counts as on it. */
+    val routeMargin: StateFlow<Int> = _routeMargin
+
+    fun setRouteMargin(value: Int) {
+        prefs.edit { putInt("routeMargin", value) }
+        _routeMargin.value = value
+    }
+
+    private val _alertsWhen = MutableStateFlow(enumOrDefault(prefs.getString("alertsWhen", null), AlertsWhen.OFF))
+    /** When every Alert works: the one setting for all of them. */
+    val alertsWhen: StateFlow<AlertsWhen> = _alertsWhen
+
+    fun setAlertsWhen(value: AlertsWhen) {
+        prefs.edit { putString("alertsWhen", value.name) }
+        _alertsWhen.value = value
+    }
+
+    private val _alertsOffMaps = MutableStateFlow(prefs.getStringSet("alertsOffMaps", null).orEmpty().toSet())
+    /** Maps whose own Alerts are all off, whatever each one's switch says. */
+    val alertsOffMaps: StateFlow<Set<String>> = _alertsOffMaps
+
+    fun setMapAlertsOn(id: String, on: Boolean) {
+        val off = if (on) _alertsOffMaps.value - id else _alertsOffMaps.value + id
+        prefs.edit { putStringSet("alertsOffMaps", off) }
+        _alertsOffMaps.value = off
+    }
+
+    /** Whether how Alerts use battery has been explained: see AlertBatteryDialog. */
+    var alertBatteryShown: Boolean
+        get() = prefs.getBoolean("alertBatteryShown", false)
+        set(value) = prefs.edit { putBoolean("alertBatteryShown", value) }
+
+    private val buzzSwitches = BuzzSwitch.entries.associateWith { MutableStateFlow(prefs.getBoolean(it.key, it.default)) }
+
+    fun buzzes(switch: BuzzSwitch): StateFlow<Boolean> = buzzSwitches.getValue(switch)
+
+    fun setBuzzes(switch: BuzzSwitch, value: Boolean) {
+        prefs.edit { putBoolean(switch.key, value) }
+        buzzSwitches.getValue(switch).value = value
+    }
+
     private inline fun <reified T : Enum<T>> enumOrDefault(name: String?, default: T): T =
         enumValues<T>().firstOrNull { it.name == name } ?: default
 }
@@ -182,3 +233,22 @@ object TrackWidth {
     const val DEFAULT = 9
     val PRESETS = listOf("Narrow" to 4, "Medium" to 6, "Wide" to DEFAULT)
 }
+
+const val DEFAULT_MARGIN_M = 25
+
+/** The buzz switches in Settings, for navigation and Alerts alike. [key] is what each is stored under. */
+enum class BuzzSwitch(val key: String, val label: String, val default: Boolean = true) {
+    VIBRATE("buzzVibrate", "Vibrate"),
+    SOUND("buzzSound", "Play a sound", default = false),
+    ON_SILENT("buzzOnSilent", "Also on silent / Do Not Disturb"),
+}
+
+/** [ANY_TIME] can use GPS in the background by itself. [WHILE_ACTIVE]: only while recording or navigating, and not paused. */
+enum class AlertsWhen(val label: String) {
+    ANY_TIME("Always on"),
+    WHILE_ACTIVE("While recording or navigating"),
+    OFF("Off"),
+}
+
+/** In the "settings" preferences: see [Settings.googleBackup]. */
+internal const val GOOGLE_BACKUP = "googleBackup"

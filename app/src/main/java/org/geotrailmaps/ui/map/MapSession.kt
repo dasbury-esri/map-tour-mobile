@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.channels.Channel
+import org.geotrailmaps.live.LiveChecks
 import org.geotrailmaps.data.Feature
 import org.geotrailmaps.data.FeatureLayer
 import org.geotrailmaps.data.LayerKind
@@ -44,8 +45,8 @@ import kotlin.math.sqrt
 
 /** Everything that lives while one map is open: renderer, view state and features. */
 class MapSession(val entry: MapEntry, val library: MapLibrary) : Closeable {
-    /** Null for an off-map area, which has no PDF: only the background map is drawn. */
-    private val renderer = if (entry.offMap) null else library.pdfRenderer(entry.id)
+    /** Null without a PDF (an off-map area, or its file missing): only the background map is drawn. */
+    private val renderer = if (entry.hasMapFile) library.pdfRenderer(entry.id) else null
     private val pageWidth = renderer?.width?.toFloat() ?: entry.pageWidth.toFloat()
     private val pageHeight = renderer?.height?.toFloat() ?: entry.pageHeight.toFloat()
     /** How far the view can go from the page's centre (see [MapViewport.freeReach]); null without georeferencing. */
@@ -185,7 +186,7 @@ class MapSession(val entry: MapEntry, val library: MapLibrary) : Closeable {
     }
 
     private fun changeGlobal(notify: Boolean = true, change: (MapFeatures) -> MapFeatures): Deferred<Boolean> =
-        library.updateGlobal(notify, change).also { global = library.global.value }
+        library.updateGlobal(notify, change = change).also { global = library.global.value }
 
     /** Changes the layer or feature list holding [global] items, or this map's. */
     private fun change(global: Boolean, notify: Boolean = true, change: (MapFeatures) -> MapFeatures) =
@@ -289,6 +290,7 @@ class MapSession(val entry: MapEntry, val library: MapLibrary) : Closeable {
         change(isGlobal(feature.layerId), notify) { it.upsert(feature) }
 
     fun delete(id: String) {
+        LiveChecks.featuresDeleted(listOf(id))
         change(isGlobalFeature(id)) { it.removeFeature(id) }
     }
 
@@ -309,6 +311,16 @@ class MapSession(val entry: MapEntry, val library: MapLibrary) : Closeable {
     }
 
     fun setFeatureVisible(id: String, visible: Boolean) = updateFeature(id, { it.visible == visible }) { it.copy(visible = visible) }
+
+    /** Shows or hides all of [toChange] at once, through each one's own flag so its checkbox agrees. */
+    fun setFeaturesVisible(toChange: List<Feature>, visible: Boolean) {
+        val ids = toChange.filter { it.visible != visible }.map { it.id }.toSet()
+        if (ids.isEmpty()) return
+        // Global layers' points are stored apart from this map's.
+        val (globalIds, localIds) = ids.partition { isGlobalFeature(it) }
+        if (localIds.isNotEmpty()) changeLocal { it.withVisible(localIds.toSet(), visible) }
+        if (globalIds.isNotEmpty()) changeGlobal { it.withVisible(globalIds.toSet(), visible) }
+    }
 
     /** Uses the layer's lines (only those in [folders], if given) for trail distance, or stops. */
     fun setLayerTrails(id: String, trails: Boolean, folders: Set<String>?) {
@@ -365,6 +377,7 @@ class MapSession(val entry: MapEntry, val library: MapLibrary) : Closeable {
             }
             changeGlobal { it.remove() }
         }
+        LiveChecks.featuresMoved(ids, if (toGlobal) null else entry.id)
         return true
     }
 
@@ -486,6 +499,9 @@ class MapSession(val entry: MapEntry, val library: MapLibrary) : Closeable {
 
     /** Removes a layer together with everything imported in it; a global one from every map. */
     fun deleteLayer(id: String) {
+        // A global layer's features aren't all on this map.
+        val all = if (isGlobal(id)) library.global.value.features else features
+        LiveChecks.featuresDeleted(all.filter { it.layerId == id }.map { it.id })
         change(isGlobal(id)) { it.removeLayer(id) }
     }
 

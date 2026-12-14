@@ -73,4 +73,43 @@ class PointIconsTest {
             <Point><coordinates>-120,49</coordinates></Point></Placemark></Document></kml>"""
         assertNull(FeatureImport.parse("other.kml", kml.toByteArray(), 0).features.single().icon)
     }
+
+    @Test
+    fun usageCountsShownFeaturesByIcon() {
+        fun feature(id: String, icon: String?, visible: Boolean = true, type: FeatureType = FeatureType.POINT) =
+            Feature(id = id, name = id, type = type, points = listOf(LatLon(0.0, 0.0)), color = 0, icon = icon, visible = visible)
+        val usage = PointIcons.usage(
+            listOf(
+                feature("a", "🐍"), feature("b", "💧", visible = false), feature("c", "🐍", visible = false),
+                feature("d", "💧", visible = false), feature("e", "💧", visible = false), feature("f", null),
+                feature("g", "🚴", type = FeatureType.LINE),
+            ),
+        )
+        // Most used first; lines with an icon count too, features without one don't.
+        assertEquals(listOf("💧", "🐍", "🚴"), usage.map { it.icon })
+        assertEquals(PointIcons.Usage("💧", 3, 0), usage[0])
+        assertEquals(PointIcons.Usage("🐍", 2, 1), usage[1])
+        assertEquals(false, usage[1].allShown)
+        assertEquals(true, usage[2].allShown)
+    }
+
+    @Test
+    fun togglesFitOrLeaveRoomForMore() {
+        val widths = listOf(40f, 40f, 40f)
+        // All fit: 3 × 40 + 2 gaps of 4.
+        assertEquals(null, PointIcons.fitting(widths, gap = 4f, room = 128f, moreWidth = 30f))
+        // Not all: as many as fit beside "+N".
+        assertEquals(2, PointIcons.fitting(widths, gap = 4f, room = 127f, moreWidth = 30f))
+        assertEquals(1, PointIcons.fitting(widths, gap = 4f, room = 100f, moreWidth = 30f))
+        assertEquals(0, PointIcons.fitting(widths, gap = 4f, room = 50f, moreWidth = 30f))
+    }
+
+    @Test
+    fun showingSomeKeepsEveryOtherFeature() {
+        fun feature(id: String) = Feature(id = id, name = id, type = FeatureType.POINT, points = listOf(LatLon(0.0, 0.0)), color = 0)
+        val all = MapFeatures(features = listOf(feature("a"), feature("b"), feature("c")))
+        val after = all.withVisible(setOf("b"), visible = false)
+        assertEquals(listOf("a", "b", "c"), after.features.map { it.id })
+        assertEquals(listOf(true, false, true), after.features.map { it.visible })
+    }
 }

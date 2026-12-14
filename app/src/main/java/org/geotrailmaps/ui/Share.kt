@@ -16,6 +16,7 @@ import org.geotrailmaps.data.FeatureLayer
 import org.geotrailmaps.data.PhotoStore
 import org.geotrailmaps.data.TripBundle
 import org.geotrailmaps.track.RawPositions
+import org.geotrailmaps.data.readUnzipped
 import java.io.File
 import java.io.IOException
 
@@ -64,7 +65,7 @@ suspend fun exportTripAndShare(
 /** Writes a copy of track [trackId]'s [RawPositions] as CSV and saves it in Downloads, as [exportFeatures]. */
 suspend fun exportRawPositions(context: Context, name: String, trackId: String): ExportResult? =
     export(context, name, "csv", "text/csv") { file ->
-        (RawPositions.file(trackId) ?: throw IOException("No raw positions")).copyTo(file, overwrite = true)
+        file.writeBytes((RawPositions.file(trackId)?.takeIf { it.isFile } ?: throw IOException("No raw positions")).readUnzipped())
     }
 
 private suspend fun export(context: Context, name: String, extension: String, mimeType: String, save: Boolean = true, write: (File) -> Unit): ExportResult? =
