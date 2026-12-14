@@ -31,6 +31,8 @@ This fork is public, so the same rule protects the owner's work address.
 4. Every commit uses a GitHub noreply identity. The fork's hook wrappers
    (`scripts/hooks/`) run upstream's `.githooks/` email checks on every clone
    that has run `scripts/install-hooks.sh`.
+   One exception, approved by the owner on 2026-12-13: our pre-push accepts GitHub's own `noreply@github.com`,
+   which upstream commits made on GitHub's website carry. It identifies no person.
 5. Upstream's release workflow only runs in `dnkextra/geo-trail-maps`. The fork
    gets its own `applicationId`, signing key and release workflow, so it
    installs alongside Geo Trail Maps.

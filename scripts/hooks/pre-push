@@ -1,5 +1,22 @@
 #!/bin/sh
-# pre-push — map-tour-mobile wrapper: runs upstream's .githooks/pre-push
-# (checks every pushed commit and tag for non-noreply email addresses).
+# pre-push — map-tour-mobile wrapper. Checks every commit and annotated tag about to be pushed for non-noreply
+# email addresses, with upstream's .githooks/check-emails.sh. It follows upstream's .githooks/pre-push (compare the
+# two after an upstream merge) with one difference: GitHub's own address, noreply@github.com, is accepted. GitHub
+# puts it on commits made on its website, some of which upstream has published; it identifies no person.
+# Only that exact address is dropped before the check, so look-alikes are still refused.
+# Installed into .git/hooks/ by scripts/install-hooks.sh.
+zero=0000000000000000000000000000000000000000
 root=$(git rev-parse --show-toplevel) || exit 1
-exec sh "$root/.githooks/pre-push" "$@"
+check="$root/.githooks/check-emails.sh"
+[ -f "$check" ] || { echo "Blocked: $check is missing, so emails can't be checked." >&2; exit 1; }
+addresses() {
+    grep -oE '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]+' | grep -vxF 'noreply@github.com'
+}
+while read -r local_ref local_sha remote_ref remote_sha; do
+    [ "$local_sha" = "$zero" ] && continue  # deleting a remote ref
+    if [ "$(git cat-file -t "$local_sha")" = tag ]; then
+        git cat-file tag "$local_sha" | addresses | sh "$check" "tag $local_ref" || exit 1
+    fi
+    git log --format='%an <%ae>%n%cn <%ce>%n%B' "$local_sha" --not --remotes="$1" |
+        addresses | sh "$check" "a commit in $local_ref" || exit 1
+done
