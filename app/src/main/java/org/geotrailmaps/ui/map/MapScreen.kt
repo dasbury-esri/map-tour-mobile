@@ -2072,8 +2072,6 @@ private fun MapContent(
             canPublish = (context.applicationContext as org.geotrailmaps.App).signIn.state.collectAsState().value is org.geotrailmaps.signin.SignIn.State.SignedIn,
             tripOnly = true,
             mapPdfBytes = if (entry.offMap) null else session.library.pdfFile(entry.id).length().takeIf { it > 0 },
-            // As for a download: tracks shown on every map are ticked only if they reach this one.
-            tickedAtFirst = { f -> exportedByDefault(f, session.layers.any { it.id == f.layerId && it.global }, session.nearbyBox) },
             initiallyUnticked = remember { TripSelection.otherDays(session.features, zone) },
         )
     }
