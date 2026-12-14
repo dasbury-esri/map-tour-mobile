@@ -59,10 +59,11 @@ def _rational(*vals: tuple[int, int]) -> bytes:
 
 
 def make_jpeg(path: Path, *, width: int = 40, height: int = 30, taken: str | None = None,
-              offset: str | None = None, gps: tuple[float, float] | None = None, orientation: int = 1) -> Path:
+              offset: str | None = None, gps: tuple[float, float] | None = None, orientation: int = 1,
+              direction: tuple[float, str] | None = None, focal35: int | None = None) -> Path:
     """Write a tiny (not decodable) JPEG: SOI, APP1 EXIF, SOF0 with the size, EOI."""
     ifd0_off = 8
-    n0 = 1 + (1 if taken or offset else 0) + (1 if gps else 0)
+    n0 = 1 + (1 if taken or offset or focal35 else 0) + (1 if gps or direction else 0)
     ifd0_len = 2 + 12 * n0 + 4
     exif_off = ifd0_off + ifd0_len
     exif_entries = []
@@ -70,9 +71,12 @@ def make_jpeg(path: Path, *, width: int = 40, height: int = 30, taken: str | Non
         exif_entries.append((0x9003, 2, 20, taken.encode() + b"\x00"))
     if offset:
         exif_entries.append((0x9011, 2, 7, offset.encode() + b"\x00"))
+    if focal35:
+        exif_entries.append((0xA405, 3, 1, struct.pack(">H", focal35)))
     exif_bytes, exif_extra = _ifd(exif_entries, exif_off) if exif_entries else (b"", b"")
     gps_off = exif_off + len(exif_bytes) + len(exif_extra)
     gps_bytes = gps_extra = b""
+    gps_entries = []
     if gps:
         lat, lon = gps
 
@@ -82,16 +86,21 @@ def make_jpeg(path: Path, *, width: int = 40, height: int = 30, taken: str | Non
             m = int((v - d) * 60)
             s = round(((v - d) * 60 - m) * 60 * 100)
             return _rational((d, 1), (m, 1), (s, 100))
-        gps_bytes, gps_extra = _ifd([
+        gps_entries += [
             (1, 2, 2, (b"N" if lat >= 0 else b"S") + b"\x00"),
             (2, 5, 3, dms(lat)),
             (3, 2, 2, (b"E" if lon >= 0 else b"W") + b"\x00"),
             (4, 5, 3, dms(lon)),
-        ], gps_off)
+        ]
+    if direction:
+        value, ref = direction
+        gps_entries += [(16, 2, 2, ref.encode() + b"\x00"), (17, 5, 1, _rational((round(value * 100), 100)))]
+    if gps_entries:
+        gps_bytes, gps_extra = _ifd(gps_entries, gps_off)
     entries0 = [(0x0112, 3, 1, struct.pack(">H", orientation))]
     if exif_entries:
         entries0.append((0x8769, 4, 1, struct.pack(">I", exif_off)))
-    if gps:
+    if gps_entries:
         entries0.append((0x8825, 4, 1, struct.pack(">I", gps_off)))
     ifd0, ifd0_extra = _ifd(entries0, ifd0_off)
     assert not ifd0_extra

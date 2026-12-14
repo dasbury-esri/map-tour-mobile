@@ -1,8 +1,8 @@
 """Read the few photo facts the publisher needs, using only the standard library.
 
 For JPEG: pixel size (corrected for the EXIF orientation), the time the photo
-was taken (DateTimeOriginal plus OffsetTimeOriginal when present) and the GPS
-position. For PNG: pixel size only.
+was taken (DateTimeOriginal plus OffsetTimeOriginal when present), the GPS
+position, the direction the camera faced and its 35 mm focal length. For PNG: pixel size only.
 
 This is a deliberately small reader, not a general EXIF library. Anything it
 cannot read comes back as None; it never raises on a malformed file.
@@ -23,6 +23,7 @@ _TAG_EXIF_IFD = 0x8769
 _TAG_GPS_IFD = 0x8825
 _TAG_DATETIME_ORIGINAL = 0x9003
 _TAG_OFFSET_TIME_ORIGINAL = 0x9011
+_TAG_FOCAL_35MM = 0xA405
 
 _TYPE_SIZES = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8}
 
@@ -36,6 +37,10 @@ class PhotoInfo:
     taken_offset: timedelta | None = None
     lat: float | None = None
     lon: float | None = None
+    # Degrees clockwise from north; magnetic north unless direction_is_true.
+    direction: float | None = None
+    direction_is_true: bool = False
+    focal_35mm: int | None = None
 
     def taken_utc(self, assumed_tz) -> datetime | None:
         """The capture instant. `assumed_tz` is a tzinfo used only when the photo has no offset."""
@@ -132,6 +137,7 @@ def _read_exif(tiff: bytes, info: PhotoInfo) -> int:
         sub = ifd(exif_off)
         info.taken_local = _parse_exif_datetime(sub.get(_TAG_DATETIME_ORIGINAL))
         info.taken_offset = _parse_offset(sub.get(_TAG_OFFSET_TIME_ORIGINAL))
+        info.focal_35mm = _first_int(sub.get(_TAG_FOCAL_35MM)) or None
 
     gps_off = _first_int(ifd0.get(_TAG_GPS_IFD))
     if gps_off:
@@ -145,6 +151,10 @@ def _read_exif(tiff: bytes, info: PhotoInfo) -> int:
                 lon = -lon
             if -90 <= lat <= 90 and -180 <= lon <= 180:
                 info.lat, info.lon = lat, lon
+        direction = g.get(17)  # GPSImgDirection; 16 is its reference, "T" true or "M" magnetic
+        if isinstance(direction, list) and direction and direction[0] is not None and 0 <= direction[0] <= 360:
+            info.direction = float(direction[0])
+            info.direction_is_true = str(g.get(16, "")).upper().startswith("T")
     return orientation
 
 

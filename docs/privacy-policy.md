@@ -66,6 +66,7 @@ chose another), over HTTPS:
 
 - the trip's title;
 - each place's name, description and position;
+- for a photo that records the camera's direction, a cone on the web map showing which way it was facing;
 - the places' photos **as they are**, with their alt text and credit. If a photo file contains location, date or
   camera details, those are uploaded with it;
 - the track's line (smoothed, if that option is on), without the time of each point, and its name. The name PathCast

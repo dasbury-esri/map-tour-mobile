@@ -1,5 +1,6 @@
 package org.geotrailmaps.data
 
+import android.hardware.GeomagneticField
 import org.geotrailmaps.geo.LatLon
 import java.io.File
 import java.io.OutputStream
@@ -133,6 +134,8 @@ object TripBundle {
                 },
             )
             if (map.isNotEmpty()) append(""","map":{${map.joinToString(",")}}""")
+            // A photo may give the camera's direction from magnetic north; the publisher needs the difference here.
+            magneticDeclination(features, now)?.let { append(""","magneticDeclination":${num(it)}""") }
             append("}\n")
         }
         ZipOutputStream(out).use { zip ->
@@ -176,6 +179,13 @@ object TripBundle {
 
     /** A JSON number; Kotlin's own Double text ("1.0E-5") is valid JSON too. */
     private fun num(d: Double): String = d.toString()
+
+    /** Degrees east from true to magnetic north at the trip's first position; null without one (or off a phone). */
+    private fun magneticDeclination(features: List<Feature>, now: Long): Double? {
+        val at = features.firstNotNullOfOrNull { it.points.firstOrNull() } ?: return null
+        return runCatching { GeomagneticField(at.lat.toFloat(), at.lon.toFloat(), 0f, now).declination.toDouble() }
+            .getOrNull()?.takeIf { it.isFinite() }
+    }
 
     /** RFC 3339 in UTC ("2026-12-04T07:01:36.123Z"). */
     private fun iso(millis: Long): String = Instant.ofEpochMilli(millis).toString()

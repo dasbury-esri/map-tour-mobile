@@ -235,6 +235,9 @@ def load_bundle(path: Path) -> Bundle:
     from .trip import load_trip_geojson
     trip = load_trip_geojson(root / "trip.geojson")
     trip.title = str(manifest.get("title") or trip.title)
+    declination = manifest.get("magneticDeclination")
+    if isinstance(declination, (int, float)) and -180 <= declination <= 180:
+        trip.declination = float(declination)
     warnings = []
     for pl in trip.places:
         # Geo Trail Maps, and PathCast before 2026-12-05, put the fix's accuracy in a new point's

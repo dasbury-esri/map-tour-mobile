@@ -50,6 +50,7 @@ map.jpg | map.png    optional  the field map as a picture, placed by the corners
 | `creator` | yes | The `name` and `version` of the app or tool that wrote the bundle. |
 | `map` | no | The field map used on the trip: `name` (for example the GeoPDF's file name) and `bounds` (`[west, south, east, north]` in degrees), and `pdf`, the path of the map's PDF inside the bundle (`map.pdf`; the file is then part of the bundle, and it is the file as imported, so its datum is the original's). `image`, the field map as a picture for tools that can't read a PDF: `path` (`map.jpg` or `map.png`, in the bundle), `width` and `height` in pixels, and `corners` (`nw`, `ne`, `se`, `sw`: the picture's upper-left, upper-right, lower-right and lower-left corners as drawn, each `[longitude, latitude]` in WGS84 or NAD83, so a datum shift is already applied; a map that isn't north-up simply has corners that aren't in a north-up rectangle). The picture is a JPEG or PNG because that is all an ArcGIS web map media layer takes (ADR-003). Readers that don't use the map ignore it. |
 | `webmap_item_id` | no | The ArcGIS web map chosen before the trip (pre-trip). The publisher uses it as the tour basemap. |
+| `magneticDeclination` | no | Degrees east of true north that magnetic north lay at the trip. The publisher adds it to photo directions (EXIF `GPSImgDirection`) recorded against magnetic north. |
 
 ## `trip.geojson`
 
