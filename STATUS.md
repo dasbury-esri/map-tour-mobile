@@ -7,7 +7,7 @@ confidential: false
 state: active
 health: green
 priority: 0
-next_action: "Owner: build test/next, take one Open Camera photo with compass direction, publish and look for the cone."
+next_action: "Owner: build feature/usfs-topo and try a Forest Service quad; decide on the pre-push check so upstream offers can be pushed."
 updated: 2026-12-07
 extra:
   agents: [copilot-enterprise, claude]
