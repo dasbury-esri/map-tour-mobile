@@ -7,8 +7,8 @@ confidential: false
 state: active
 health: green
 priority: 0
-next_action: "Owner: build feature/usfs-topo and try a Forest Service quad; decide on the pre-push check so upstream offers can be pushed."
-updated: 2026-12-07
+next_action: "Owner: build merge/upstream-2026-12-13 (upstream merge), try it on the phone, then it goes into main."
+updated: 2026-12-13
 extra:
   agents: [copilot-enterprise, claude]
   phase: in-app publish to ArcGIS StoryMaps working
@@ -25,6 +25,10 @@ GeoTIFF, and export to open storytelling tools (StoryMapJS, MapLibre storymap,
 Terria). Design: `docs/decisions/ADR-002-architecture.md`.
 
 ## Current state
+
+As of 2026-12-13: `main` also has USGS and Forest Service topo downloads, the Open Camera choice and the direction
+cone on the web map (owner tried downloads and the cone on the phone). Upstream Geo Trail Maps' 18 newer commits are
+merged on branch `merge/upstream-2026-12-13`, not yet built or tried.
 
 As of 2026-12-07. **PathCast** (the working name) records a track and places with photos on an imported GeoPDF and
 publishes the trip as a private draft ArcGIS StoryMaps Map Tour with a web map, **from inside the app**: seen on the
