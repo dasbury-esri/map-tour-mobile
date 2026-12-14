@@ -5,6 +5,10 @@ Written from the owner's field tests; if a screen has moved, fix it here.
 
 ## Before the walk
 
+- **No map yet, in the United States?** On My Maps tap **USGS maps**, then **Find maps where I am** (or type
+  coordinates) and **Download** the quad you want: the first one listed is the one the place is on. Files are roughly
+  20 to 55 MB. A download carries on with the app in the background; the map appears under My Maps when it is done
+  (if the app was closed by then, when you next open it).
 - Import the map PDF. A GeoPDF with location information shows your position.
   Maps on NAD27 (USGS TopoView historical maps, and NAD27 geographic, UTM or ISO GeoPDFs) are
   shifted to GPS coordinates when they are in the continental United States. Elsewhere, and for other

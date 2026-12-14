@@ -1,6 +1,6 @@
 # PathCast privacy policy
 
-Effective 7 December 2026. Applies to the PathCast development builds.
+Effective 13 December 2026. Applies to the PathCast development builds.
 
 PathCast is an independent fork of [Geo Trail Maps](https://github.com/dnkextra/geo-trail-maps). It is not an Esri
 product. It has no PathCast account, analytics, advertising or crash reporting, and its developer receives no data
@@ -38,6 +38,14 @@ When a background map is shown and the phone is online, PathCast downloads tiles
 Each request reveals your IP address and the area you are viewing, which is near you when the map follows your
 position. The provider's own policy applies. To stop tile requests, set "Background map for new maps" to None in
 Settings, and set None under Layers on any map that already shows one.
+
+## Finding and downloading USGS maps (only when you ask)
+
+Under **USGS maps**, searching sends the place you chose (where you are, or coordinates you typed), rounded to about
+1 km, to `tnmaccess.nationalmap.gov`, run by the U.S. Geological Survey. Downloading a map fetches the file from the
+address in USGS's answer (currently `prd-tnm.s3.amazonaws.com`, Amazon storage used by USGS) using Android's download
+service. Both see your IP address; the file requested shows which area you chose. No account is used. See the
+[USGS privacy policies](https://www.usgs.gov/information-policies-and-instructions/privacy-policies).
 
 ## Signing in to ArcGIS (optional)
 
